@@ -68,6 +68,44 @@ def write_archive(root: Path, output: Path, version: str, platform: str) -> None
         archive.writestr("layout.tsv", "\n".join(entries) + "\n")
 
 
+
+def ensure_primary_installer(root: Path, output: Path, version: str, platform: str) -> Path:
+    """Require the ordinary installer too; JavaPackager may silently skip the macOS DMG."""
+    if platform not in PLATFORMS:
+        raise ValueError("Unsupported platform")
+    suffix = ".dmg" if platform.startswith("mac") else ".exe" if platform.startswith("windows") else ".deb"
+    installer = output / f"MooInfo-{version}-{platform}{suffix}"
+    if installer.exists() or installer.is_symlink():
+        if installer.is_symlink() or not installer.is_file() or installer.stat().st_size == 0:
+            raise ValueError(f"Invalid installer: {installer}")
+        if platform.startswith("mac"):
+            subprocess.run(["/usr/bin/hdiutil", "verify", str(installer)], check=True)
+        return installer
+    if not platform.startswith("mac"):
+        raise FileNotFoundError(f"Required installer missing: {installer}")
+
+    # The complete native image is already validated and ad-hoc signed. Create a
+    # drag-to-Applications DMG without Finder/AppleScript (which may fail on CI).
+    # The original installer is not overwritten, and invalid output fails closed.
+    with tempfile.TemporaryDirectory(prefix="mooinfo-dmg-fallback-", dir=output) as temp:
+        work = Path(temp)
+        content = work / "content"
+        content.mkdir()
+        app = content / "MooInfo.app"
+        subprocess.run(["/usr/bin/ditto", str(root), str(app)], check=True)
+        subprocess.run(["/usr/bin/codesign", "--verify", "--deep", "--strict", str(app)], check=True)
+        (content / "Applications").symlink_to("/Applications")
+        image = work / installer.name
+        subprocess.run(["/usr/bin/hdiutil", "create", "-srcfolder", str(content),
+                        "-volname", "MooInfo", "-fs", "HFS+", "-format", "UDZO", str(image)], check=True)
+        subprocess.run(["/usr/bin/hdiutil", "verify", str(image)], check=True)
+        if not image.is_file() or image.stat().st_size == 0 or installer.exists() or installer.is_symlink():
+            raise ValueError("DMG fallback failed validation")
+        image.rename(installer)
+    print(f"Created verified fallback DMG: {installer}")
+    return installer
+
+
 def package(source: Path, output: Path, platform: str, project_root: Path) -> Path:
     if platform not in PLATFORMS:
         raise ValueError("Unsupported platform")
@@ -99,6 +137,7 @@ def package(source: Path, output: Path, platform: str, project_root: Path) -> Pa
         # Validate all files with the same Java extractor and native signature check used by the updater.
         subprocess.run(["java", "-Djava.awt.headless=true", "-cp", str(project_root / "target" / f"MooInfo-{version}.jar"),
                         "com.luoboduner.moo.info.update.InfoUpdatePackageVerifier", str(partial), version, platform], check=True)
+        ensure_primary_installer(root, output, version, platform)
         shutil.copy2(partial, destination)
     print(f"Verified Info OTA archive: {destination} ({destination.stat().st_size} bytes)")
     return destination

@@ -5,7 +5,7 @@ import zipfile
 import shutil
 import subprocess
 from pathlib import Path
-from scripts.package_restart_update import find_root, safe_path, write_archive
+from scripts.package_restart_update import find_root, safe_path, write_archive, ensure_primary_installer
 from scripts.generate_download_links import build_links
 
 class InfoPackageTest(unittest.TestCase):
@@ -74,6 +74,43 @@ assert.equal(verify(null,Buffer.concat([Buffer.from('mooinfo-restart-update-v1\\
 assert.notEqual(run(),0); // immutable outputs cannot be replaced
 """
             subprocess.run(["node","--input-type=module","-e",script,str(base)],check=True)
+    def test_required_installers_do_not_silently_disappear(self):
+        from unittest.mock import patch
+        with tempfile.TemporaryDirectory() as d:
+            root = Path(d)
+            with self.assertRaises(FileNotFoundError):
+                ensure_primary_installer(root, root, "1.1.7", "windows-x64")
+            exe = root / "MooInfo-1.1.7-windows-x64.exe"
+            exe.write_bytes(b"x")
+            self.assertEqual(ensure_primary_installer(root, root, "1.1.7", "windows-x64"), exe)
+            dmg = root / "MooInfo-1.1.7-mac-intel.dmg"
+            dmg.write_bytes(b"existing")
+            with patch("scripts.package_restart_update.subprocess.run") as run:
+                self.assertEqual(ensure_primary_installer(root, root, "1.1.7", "mac-intel"), dmg)
+                run.assert_called_once_with(["/usr/bin/hdiutil", "verify", str(dmg)], check=True)
+                self.assertEqual(dmg.read_bytes(), b"existing")
+
+    @unittest.skipIf(os.name == "nt", "macOS DMG fallback uses POSIX symlink")
+    def test_missing_mac_dmg_created_from_verified_image(self):
+        from unittest.mock import patch
+        with tempfile.TemporaryDirectory() as d:
+            base = Path(d)
+            app = base / "MooInfo.app"
+            app.mkdir()
+            (app / "fixture").write_bytes(b"image")
+            out = base / "output"
+            out.mkdir()
+            def fake_run(cmd, check):
+                if cmd[0] == "/usr/bin/ditto":
+                    shutil.copytree(cmd[1], cmd[2])
+                elif cmd[:2] == ["/usr/bin/hdiutil", "create"]:
+                    content = Path(cmd[cmd.index("-srcfolder") + 1])
+                    self.assertEqual((content / "MooInfo.app" / "fixture").read_bytes(), b"image")
+                    self.assertEqual(os.readlink(content / "Applications"), "/Applications")
+                    Path(cmd[-1]).write_bytes(b"verified mock DMG")
+            with patch("scripts.package_restart_update.subprocess.run", side_effect=fake_run):
+                self.assertEqual(ensure_primary_installer(app, out, "1.1.7", "mac-intel").read_bytes(), b"verified mock DMG")
+
     def test_unique_native_image(self):
         with tempfile.TemporaryDirectory() as d:
             root=Path(d);app=root/'MooInfo'/'MooInfo.app';app.mkdir(parents=True);self.assertEqual(find_root(root,'mac-apple-silicon'),app)
