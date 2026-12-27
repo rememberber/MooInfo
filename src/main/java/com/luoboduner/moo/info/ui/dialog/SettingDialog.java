@@ -1,170 +1,37 @@
 package com.luoboduner.moo.info.ui.dialog;
-
-import cn.hutool.log.Log;
-import cn.hutool.log.LogFactory;
-import com.formdev.flatlaf.util.SystemInfo;
-import com.intellij.uiDesigner.core.GridConstraints;
-import com.intellij.uiDesigner.core.GridLayoutManager;
-import com.intellij.uiDesigner.core.Spacer;
 import com.luoboduner.moo.info.App;
-import com.luoboduner.moo.info.util.ComponentUtil;
-import com.luoboduner.moo.info.util.ScrollUtil;
-import com.luoboduner.moo.info.util.SystemUtil;
-
+import com.luoboduner.moo.info.util.UpgradeUtil;
 import javax.swing.*;
-import javax.swing.border.TitledBorder;
-import javax.swing.plaf.FontUIResource;
-import javax.swing.text.StyleContext;
+import javax.swing.border.EmptyBorder;
 import java.awt.*;
 import java.awt.event.KeyEvent;
-import java.awt.event.WindowAdapter;
-import java.awt.event.WindowEvent;
-import java.util.Locale;
-
-public class SettingDialog extends JDialog {
-
-    private static final Log logger = LogFactory.get();
-
-    private JPanel contentPane;
-    private JScrollPane settingScrollPane;
-    private JCheckBox autoCheckUpdateCheckBox;
-    private JCheckBox autoDownloadUpdateCheckBox;
-    private JComboBox comboBox1;
-
-    public SettingDialog() {
-
-        super(App.mainFrame, "Settings");
-        ComponentUtil.setPreferSizeAndLocateToCenter(this, 0.5, 0.6);
-        setContentPane(contentPane);
-        setModal(true);
-
-        if (SystemUtil.isMacOs() && SystemInfo.isMacFullWindowContentSupported) {
-            this.getRootPane().putClientProperty("apple.awt.fullWindowContent", true);
-            this.getRootPane().putClientProperty("apple.awt.transparentTitleBar", true);
-            this.getRootPane().putClientProperty("apple.awt.fullscreenable", true);
-            this.getRootPane().putClientProperty("apple.awt.windowTitleVisible", false);
-            GridLayoutManager gridLayoutManager = (GridLayoutManager) contentPane.getLayout();
-            gridLayoutManager.setMargin(new Insets(28, 0, 0, 0));
-        }
-
-        setDefaultCloseOperation(DO_NOTHING_ON_CLOSE);
-        addWindowListener(new WindowAdapter() {
-            @Override
-            public void windowClosing(WindowEvent e) {
-                onOK();
-            }
-        });
-
-        // call onCancel() on ESCAPE
-        contentPane.registerKeyboardAction(e -> onOK(), KeyStroke.getKeyStroke(KeyEvent.VK_ESCAPE, 0), JComponent.WHEN_ANCESTOR_OF_FOCUSED_COMPONENT);
-
-        // Set the scroll bar speed
-        ScrollUtil.smoothPane(settingScrollPane);
-
-        // routine
-        autoCheckUpdateCheckBox.setSelected(App.config.isAutoCheckUpdate());
-        autoDownloadUpdateCheckBox.setSelected(App.config.isAutoDownloadUpdate());
-
-        contentPane.updateUI();
-
-        // Settings-routine-Updates are checked automatically at startup
-        autoCheckUpdateCheckBox.addActionListener(e -> {
-            App.config.setAutoCheckUpdate(autoCheckUpdateCheckBox.isSelected());
-            App.config.save();
-        });
-        autoDownloadUpdateCheckBox.addActionListener(e -> {
-            App.config.setAutoDownloadUpdate(autoDownloadUpdateCheckBox.isSelected());
-            App.config.save();
-        });
-
+import static com.luoboduner.moo.info.util.I18n.text;
+/** Compact local preferences. */
+public final class SettingDialog extends JDialog {
+    public SettingDialog(){
+        super(App.mainFrame,text("Settings","设置"),true);
+        JPanel panel=new JPanel(new BorderLayout(0,12));panel.setBorder(new EmptyBorder(18,20,16,20));
+        JPanel form=new JPanel();form.setLayout(new BoxLayout(form,BoxLayout.Y_AXIS));
+        JLabel h=new JLabel(text("Updates","自动更新"));h.setFont(h.getFont().deriveFont(Font.BOLD,h.getFont().getSize2D()+3));
+        form.add(h);form.add(Box.createVerticalStrut(8));
+        JCheckBox check=new JCheckBox(text("Automatically check for updates","自动检查新版本"),App.config.isAutoCheckUpdate());
+        JCheckBox download=new JCheckBox(text("Download verified updates in the background","后台下载经过验签的更新"),App.config.isAutoDownloadUpdate());
+        check.setAlignmentX(Component.LEFT_ALIGNMENT);download.setAlignmentX(Component.LEFT_ALIGNMENT);download.setEnabled(check.isSelected());
+        check.addActionListener(e->{App.config.setAutoCheckUpdate(check.isSelected());App.config.save();download.setEnabled(check.isSelected());if(check.isSelected())UpgradeUtil.checkUpdate(true);});
+        download.addActionListener(e->{App.config.setAutoDownloadUpdate(download.isSelected());App.config.save();});
+        form.add(check);form.add(download);
+        form.add(new JLabel(text("Installation always requires confirmation.","安装更新始终需要你的确认。")));
+        form.add(Box.createVerticalStrut(20));
+        JLabel lang=new JLabel(text("Language (restart required)","语言（重启后生效）"));lang.setFont(lang.getFont().deriveFont(Font.BOLD));form.add(lang);
+        String[] values={"system","en","zh"};JComboBox<String> choices=new JComboBox<>(new String[]{text("System default","跟随系统"),"English","简体中文"});
+        String saved=App.config.getProps("uiLanguage");choices.setSelectedIndex("en".equals(saved)?1:"zh".equals(saved)?2:0);
+        choices.setMaximumSize(new Dimension(240,choices.getPreferredSize().height));choices.setAlignmentX(Component.LEFT_ALIGNMENT);
+        choices.addActionListener(e->{App.config.setProps("uiLanguage",values[choices.getSelectedIndex()]);App.config.save();});
+        form.add(Box.createVerticalStrut(4));form.add(choices);
+        panel.add(form,BorderLayout.CENTER);
+        JButton close=new JButton(text("Done","完成"));close.addActionListener(e->dispose());JPanel buttons=new JPanel(new FlowLayout(FlowLayout.RIGHT));buttons.add(close);panel.add(buttons,BorderLayout.SOUTH);
+        setContentPane(panel);setDefaultCloseOperation(DISPOSE_ON_CLOSE);getRootPane().setDefaultButton(close);
+        getRootPane().registerKeyboardAction(e->dispose(),KeyStroke.getKeyStroke(KeyEvent.VK_ESCAPE,0),JComponent.WHEN_IN_FOCUSED_WINDOW);
+        pack();setLocationRelativeTo(App.mainFrame);
     }
-
-    private void onOK() {
-        // add your code here
-        dispose();
-    }
-
-    {
-// GUI initializer generated by IntelliJ IDEA GUI Designer
-// >>> IMPORTANT!! <<<
-// DO NOT EDIT OR ADD ANY CODE HERE!
-        $$$setupUI$$$();
-    }
-
-    /**
-     * Method generated by IntelliJ IDEA GUI Designer
-     * >>> IMPORTANT!! <<<
-     * DO NOT edit this method OR call it in your code!
-     *
-     * @noinspection ALL
-     */
-    private void $$$setupUI$$$() {
-        contentPane = new JPanel();
-        contentPane.setLayout(new GridLayoutManager(1, 1, new Insets(0, 0, 0, 0), -1, -1));
-        settingScrollPane = new JScrollPane();
-        contentPane.add(settingScrollPane, new GridConstraints(0, 0, 1, 1, GridConstraints.ANCHOR_CENTER, GridConstraints.FILL_BOTH, GridConstraints.SIZEPOLICY_CAN_SHRINK | GridConstraints.SIZEPOLICY_WANT_GROW, GridConstraints.SIZEPOLICY_CAN_SHRINK | GridConstraints.SIZEPOLICY_WANT_GROW, null, null, null, 0, false));
-        settingScrollPane.setBorder(BorderFactory.createTitledBorder(BorderFactory.createEmptyBorder(), null, TitledBorder.DEFAULT_JUSTIFICATION, TitledBorder.DEFAULT_POSITION, null, null));
-        final JPanel panel1 = new JPanel();
-        panel1.setLayout(new GridLayoutManager(2, 2, new Insets(20, 20, 10, 10), -1, -1));
-        settingScrollPane.setViewportView(panel1);
-        final Spacer spacer1 = new Spacer();
-        panel1.add(spacer1, new GridConstraints(1, 0, 1, 1, GridConstraints.ANCHOR_CENTER, GridConstraints.FILL_VERTICAL, 1, GridConstraints.SIZEPOLICY_WANT_GROW, null, null, null, 0, false));
-        final JPanel panel2 = new JPanel();
-        panel2.setLayout(new GridLayoutManager(1, 1, new Insets(0, 0, 0, 0), -1, -1));
-        panel1.add(panel2, new GridConstraints(0, 0, 1, 1, GridConstraints.ANCHOR_CENTER, GridConstraints.FILL_BOTH, GridConstraints.SIZEPOLICY_CAN_SHRINK | GridConstraints.SIZEPOLICY_CAN_GROW, GridConstraints.SIZEPOLICY_CAN_SHRINK | GridConstraints.SIZEPOLICY_CAN_GROW, null, new Dimension(600, -1), null, 0, false));
-        final JPanel panel3 = new JPanel();
-        panel3.setLayout(new GridLayoutManager(3, 3, new Insets(15, 15, 25, 0), -1, -1));
-        panel2.add(panel3, new GridConstraints(0, 0, 1, 1, GridConstraints.ANCHOR_CENTER, GridConstraints.FILL_BOTH, GridConstraints.SIZEPOLICY_CAN_SHRINK | GridConstraints.SIZEPOLICY_CAN_GROW, GridConstraints.SIZEPOLICY_CAN_SHRINK | GridConstraints.SIZEPOLICY_CAN_GROW, null, null, null, 0, false));
-        panel3.setBorder(BorderFactory.createTitledBorder(BorderFactory.createEmptyBorder(), "Routine", TitledBorder.DEFAULT_JUSTIFICATION, TitledBorder.DEFAULT_POSITION, this.$$$getFont$$$(null, Font.BOLD, -1, panel3.getFont()), null));
-        autoCheckUpdateCheckBox = new JCheckBox();
-        autoCheckUpdateCheckBox.setText("Automatically check for updates");
-        panel3.add(autoCheckUpdateCheckBox, new GridConstraints(0, 0, 1, 2, GridConstraints.ANCHOR_WEST, GridConstraints.FILL_NONE, GridConstraints.SIZEPOLICY_CAN_SHRINK | GridConstraints.SIZEPOLICY_CAN_GROW, GridConstraints.SIZEPOLICY_FIXED, null, null, null, 0, false));
-        autoDownloadUpdateCheckBox = new JCheckBox();
-        autoDownloadUpdateCheckBox.setText("Automatically download updates in the background");
-        panel3.add(autoDownloadUpdateCheckBox, new GridConstraints(1, 0, 1, 2, GridConstraints.ANCHOR_WEST, GridConstraints.FILL_NONE, GridConstraints.SIZEPOLICY_CAN_SHRINK | GridConstraints.SIZEPOLICY_CAN_GROW, GridConstraints.SIZEPOLICY_FIXED, null, null, null, 0, false));
-        final JLabel label1 = new JLabel();
-        label1.setText("Language");
-        panel3.add(label1, new GridConstraints(2, 0, 1, 1, GridConstraints.ANCHOR_WEST, GridConstraints.FILL_NONE, GridConstraints.SIZEPOLICY_FIXED, GridConstraints.SIZEPOLICY_FIXED, null, null, null, 0, false));
-        comboBox1 = new JComboBox();
-        comboBox1.setEnabled(false);
-        final DefaultComboBoxModel defaultComboBoxModel1 = new DefaultComboBoxModel();
-        defaultComboBoxModel1.addElement("English");
-        defaultComboBoxModel1.addElement("简体中文");
-        comboBox1.setModel(defaultComboBoxModel1);
-        panel3.add(comboBox1, new GridConstraints(2, 1, 1, 1, GridConstraints.ANCHOR_WEST, GridConstraints.FILL_HORIZONTAL, GridConstraints.SIZEPOLICY_CAN_GROW, GridConstraints.SIZEPOLICY_FIXED, null, null, null, 0, false));
-        final Spacer spacer2 = new Spacer();
-        panel3.add(spacer2, new GridConstraints(2, 2, 1, 1, GridConstraints.ANCHOR_CENTER, GridConstraints.FILL_HORIZONTAL, GridConstraints.SIZEPOLICY_WANT_GROW, 1, null, null, null, 0, false));
-        final Spacer spacer3 = new Spacer();
-        panel1.add(spacer3, new GridConstraints(0, 1, 1, 1, GridConstraints.ANCHOR_CENTER, GridConstraints.FILL_HORIZONTAL, GridConstraints.SIZEPOLICY_WANT_GROW, 1, null, null, null, 0, false));
-    }
-
-    /**
-     * @noinspection ALL
-     */
-    private Font $$$getFont$$$(String fontName, int style, int size, Font currentFont) {
-        if (currentFont == null) return null;
-        String resultName;
-        if (fontName == null) {
-            resultName = currentFont.getName();
-        } else {
-            Font testFont = new Font(fontName, Font.PLAIN, 10);
-            if (testFont.canDisplay('a') && testFont.canDisplay('1')) {
-                resultName = fontName;
-            } else {
-                resultName = currentFont.getName();
-            }
-        }
-        Font font = new Font(resultName, style >= 0 ? style : currentFont.getStyle(), size >= 0 ? size : currentFont.getSize());
-        boolean isMac = System.getProperty("os.name", "").toLowerCase(Locale.ENGLISH).startsWith("mac");
-        Font fontWithFallback = isMac ? new Font(font.getFamily(), font.getStyle(), font.getSize()) : new StyleContext().getFont(font.getFamily(), font.getStyle(), font.getSize());
-        return fontWithFallback instanceof FontUIResource ? fontWithFallback : new FontUIResource(fontWithFallback);
-    }
-
-    /**
-     * @noinspection ALL
-     */
-    public JComponent $$$getRootComponent$$$() {
-        return contentPane;
-    }
-
 }

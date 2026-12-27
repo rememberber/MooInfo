@@ -9,8 +9,11 @@ permissions:
 jobs:
   test:
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
@@ -21,3 +24,39 @@ jobs:
           python-version: '3.11'
       - run: mvn --batch-mode --no-transfer-progress -Djava.awt.headless=true test
       - run: python -m unittest discover -s scripts -t .
+  native-ui:
+    name: Native Swing UI (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, macos-15, windows-2025]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '25'
+          cache: maven
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Compile Swing smoke and resolve dependencies
+        shell: bash
+        run: mvn --batch-mode --no-transfer-progress -Djava.awt.headless=true -DskipTests test-compile dependency:build-classpath -Dmdep.outputFile=target/native-ui-classpath.txt
+      - name: Prepare isolated Linux display
+        if: runner.os == 'Linux'
+        run: |
+          if ! command -v xvfb-run >/dev/null || ! command -v xauth >/dev/null; then
+            sudo apt-get update
+            sudo apt-get install -y xvfb xauth
+          fi
+      - name: Test native Swing pages, themes and scheduler on Linux
+        if: runner.os == 'Linux'
+        run: xvfb-run -a -s '-screen 0 1280x900x24' python scripts/native_ui_smoke.py --classpath-file target/native-ui-classpath.txt
+      - name: Test native Swing pages, themes and scheduler on macOS/Windows
+        if: runner.os != 'Linux'
+        run: python scripts/native_ui_smoke.py --classpath-file target/native-ui-classpath.txt

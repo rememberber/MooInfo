@@ -72,6 +72,7 @@ public class App {
 
         }
 
+        com.luoboduner.moo.info.util.I18n.initialize(config.getProps("uiLanguage"));
         Init.initTheme();
 
         // install inspectors
@@ -86,9 +87,7 @@ public class App {
             mainFrame.pack();
             mainFrame.setVisible(true);
 
-            Dimension screenSize = Toolkit.getDefaultToolkit().getScreenSize();
-            if (config.isDefaultMaxWindow() || screenSize.getWidth() <= 1366) {
-                // The window is automatically maximized at low resolution
+            if (config.isDefaultMaxWindow()) {
                 mainFrame.setExtendedState(JFrame.MAXIMIZED_BOTH);
             }
 
@@ -103,22 +102,34 @@ public class App {
                     Init.initGlobalFont();
                     mainFrame.setContentPane(MainWindow.getInstance().getMainPanel());
                     MainWindow.getInstance().init();
-                    com.luoboduner.moo.info.ui.form.OverviewForm.init();
                     Init.initAllTab();
                     Init.initOthers();
                     mainFrame.remove(loadingPanel);
                     mainFrame.revalidate();
                     mainFrame.repaint();
-                    updateReady = true;
-                    SwingUtilities.invokeLater(() -> {
-                        try { com.luoboduner.moo.info.update.InfoRestartUpdate.markReady(); }
-                        catch (Exception e) {
-                            log.error("MooInfo update readiness could not be verified", e);
-                            if (System.getenv("MOOINFO_OTA_UPDATE_STAGE") != null) System.exit(1);
+                    final long deadline = System.nanoTime() + java.util.concurrent.TimeUnit.SECONDS.toNanos(35);
+                    Timer readyTimer = new Timer(120, null);
+                    readyTimer.addActionListener(event -> {
+                        var page = MainWindow.getInstance().getCurrentPageId();
+                        var sample = com.luoboduner.moo.info.util.SamplingService.status(page);
+                        boolean ready = com.luoboduner.moo.info.ui.form.OverviewForm.isOverviewReady()
+                                || (sample.completed() > 0 && sample.error() == null && mainFrame.isShowing());
+                        if (ready) {
+                            readyTimer.stop(); updateReady = true;
+                            SwingUtilities.invokeLater(() -> {
+                                try { com.luoboduner.moo.info.update.InfoRestartUpdate.markReady(); }
+                                catch (Exception e) {
+                                    log.error("MooInfo update readiness could not be verified", e);
+                                    if (System.getenv("MOOINFO_OTA_UPDATE_STAGE") != null) System.exit(1);
+                                }
+                                Thread.ofVirtual().name("mooinfo-update-cleanup").start(
+                                        com.luoboduner.moo.info.util.UpdateDownloadManager.getInstance()::cleanupIfIdle);
+                            });
+                        } else if (System.nanoTime() > deadline && System.getenv("MOOINFO_OTA_UPDATE_STAGE") != null) {
+                            readyTimer.stop(); System.exit(1);
                         }
-                        Thread.ofVirtual().name("mooinfo-update-cleanup").start(
-                                com.luoboduner.moo.info.util.UpdateDownloadManager.getInstance()::cleanupIfIdle);
                     });
+                    readyTimer.start();
                 });
             });
         });

@@ -1,403 +1,488 @@
 package com.luoboduner.moo.info.ui.form;
 
-import cn.hutool.core.thread.ThreadUtil;
-import cn.hutool.log.Log;
-import cn.hutool.log.LogFactory;
 import com.intellij.uiDesigner.core.GridConstraints;
 import com.intellij.uiDesigner.core.GridLayoutManager;
 import com.intellij.uiDesigner.core.Spacer;
 import com.luoboduner.moo.info.App;
-import com.luoboduner.moo.info.ui.UiConsts;
 import com.luoboduner.moo.info.util.EdtUtil;
+import com.luoboduner.moo.info.util.I18n;
+import com.luoboduner.moo.info.util.SamplingService;
 import lombok.Getter;
-import org.apache.commons.imaging.formats.icns.IcnsImageParser;
-import org.apache.commons.lang3.SystemUtils;
-import oshi.SystemInfo;
 import oshi.software.os.OSProcess;
-import oshi.software.os.OperatingSystem;
 import oshi.util.FormatUtil;
 import oshi.util.PlatformEnum;
-import xmlwise.Plist;
 
-import javax.swing.Timer;
 import javax.swing.*;
+import javax.swing.event.DocumentEvent;
+import javax.swing.event.DocumentListener;
 import javax.swing.filechooser.FileSystemView;
-import javax.swing.table.*;
+import javax.swing.table.AbstractTableModel;
+import javax.swing.table.DefaultTableCellRenderer;
+import javax.swing.table.TableRowSorter;
 import java.awt.*;
-import java.awt.image.BufferedImage;
 import java.io.File;
-import java.io.IOException;
-import java.net.URI;
-import java.net.URISyntaxException;
+import java.nio.file.Path;
+import java.time.Instant;
+import java.time.ZoneId;
+import java.time.format.DateTimeFormatter;
+import java.time.format.FormatStyle;
 import java.util.List;
 import java.util.*;
-import java.util.concurrent.atomic.AtomicBoolean;
 
-/**
- * ProcessesForm
- *
- * @author <a href="https://github.com/rememberber">RememBerBer</a>
- * @since 2021/11/15.
- */
+/** Read-only process inspection. Native snapshots and icon lookup use the shared sampler. */
 @Getter
 public class ProcessesForm {
-	private static final String[] COLUMNS = {"Icon", "PID", "PPID", "Threads", "% CPU", "Cumulative", "VSZ", "RSS", "% Memory",
-		"Process Name"};
-	private static final double[] COLUMN_WIDTH_PERCENT = {0.01, 0.07, 0.07, 0.07, 0.07, 0.09, 0.1, 0.1, 0.08, 0.35};
+    private static final String PAGE_ID = "processes";
+    private static final int MAX_ICON_CACHE = 128;
+    private static final int MAX_ICON_LOOKUPS = 12;
+    private static final int MAX_VISIBLE_ROWS = 48;
+    private static final long MAX_SAMPLE_GAP_NS = 30_000_000_000L;
+    private static ProcessesForm processesForm;
 
-	private final static Map<Integer, OSProcess> priorSnapshotMap = new HashMap<>();
+    private JPanel mainPanel;
+    private JTable processTable;
+    private JRadioButton cpuButton;
+    private JRadioButton cumulativeCpuButton;
+    private JRadioButton memButton;
+    private JRadioButton perProc;
+    private JRadioButton perSystem;
+    private JTextField search;
+    private JComboBox<String> filter;
+    private JLabel sampleLabel;
+    private JLabel countLabel;
+    private JTextArea details;
+    private JScrollPane tableScroll;
+    private ProcessTableModel model;
+    private TableRowSorter<ProcessTableModel> sorter;
+    private boolean initialized;
+    private boolean applying;
+    private long lastSampleAt;
 
-	private final static HashMap<String, Icon> iconCacheMap = new HashMap<>();
+    // Only the background sampler accesses these mutable maps.
+    private Map<ProcessIdentity, Counters> prior = Map.of();
+    private long priorAt;
+    private long priorGeneration = -1;
+    private final LinkedHashMap<String, Optional<Icon>> iconCache = new LinkedHashMap<>(16, .75f, true);
+    // EDT publishes identities of visible rows; no file lookup is performed by renderers or scrolling.
+    private volatile Set<ProcessIdentity> visibleIdentities = Set.of();
 
-	private static final AtomicBoolean refreshInFlight = new AtomicBoolean(false);
+    public static synchronized ProcessesForm getInstance() {
+        if (processesForm == null) processesForm = new ProcessesForm();
+        return processesForm;
+    }
 
-	private static final Log logger = LogFactory.get();
+    public static void init() {
+        EdtUtil.run(() -> {
+            ProcessesForm form = getInstance();
+            if (form.initialized) return;
+            form.initialized = true;
+            form.initUi();
+            SamplingService.register(PAGE_ID, 5000, form::sample);
+        });
+    }
 
-	private static ProcessesForm processesForm;
-	private JPanel mainPanel;
-	private JTable processTable;
-	private JRadioButton cpuButton;
-	private JRadioButton cumulativeCpuButton;
-	private JRadioButton memButton;
-	private JRadioButton perProc;
-	private JRadioButton perSystem;
+    private static String text(String en, String zh) { return I18n.text(en, zh); }
 
-	public static synchronized ProcessesForm getInstance() {
-		if (processesForm == null) {
-			processesForm = new ProcessesForm();
-		}
-		return processesForm;
-	}
+    private void initUi() {
+        mainPanel.removeAll();
+        mainPanel.setLayout(new BorderLayout(0, 9));
+        mainPanel.setBorder(BorderFactory.createEmptyBorder(12, 12, 12, 12));
 
-	public static void init() {
-		processesForm = getInstance();
+        search = new JTextField(16);
+        search.setToolTipText(text("Search process name or PID", "搜索进程名称或 PID"));
+        search.getAccessibleContext().setAccessibleName(search.getToolTipText());
+        search.putClientProperty("JTextField.placeholderText", text("Search name or PID", "搜索名称或 PID"));
+        filter = new JComboBox<>(new String[] {
+                text("All processes", "全部进程"), text("CPU active", "CPU 活跃"),
+                text("Memory ≥ 100 MB", "内存 ≥ 100 MB"), text("Awaiting CPU sample", "等待 CPU 采样")
+        });
+        filter.getAccessibleContext().setAccessibleName(text("Filter processes", "筛选进程"));
+        JButton refresh = new JButton(text("Refresh", "刷新"));
+        refresh.addActionListener(e -> {
+            sampleLabel.setText(text("Refreshing…", "正在刷新…"));
+            SamplingService.refresh(PAGE_ID);
+        });
+        countLabel = new JLabel(" ");
+        JPanel searchRow = new JPanel(new FlowLayout(FlowLayout.LEADING, 7, 2));
+        searchRow.add(search);
+        searchRow.add(filter);
+        searchRow.add(refresh);
+        searchRow.add(countLabel);
 
-		initUi();
-		initInfo();
-	}
+        JPanel settings = new JPanel(new FlowLayout(FlowLayout.LEADING, 6, 2));
+        settings.add(new JLabel(text("Sort:", "排序：")));
+        cpuButton.setText(text("CPU", "CPU"));
+        cumulativeCpuButton.setText(text("Lifetime CPU", "累计 CPU"));
+        memButton.setText(text("Memory", "内存"));
+        ButtonGroup sortBy = new ButtonGroup();
+        for (JRadioButton b : List.of(cpuButton, cumulativeCpuButton, memButton)) { sortBy.add(b); settings.add(b); }
+        cpuButton.setSelected(true);
+        settings.add(new JLabel(text("CPU %:", "CPU 百分比：")));
+        perProc.setText(text("One core", "单核"));
+        perSystem.setText(text("All cores", "全系统"));
+        ButtonGroup units = new ButtonGroup();
+        units.add(perProc); units.add(perSystem);
+        settings.add(perProc); settings.add(perSystem);
+        // Keep previous platform defaults, but store raw ratios so toggles do not resample.
+        boolean systemScale = PlatformEnum.getCurrentPlatform() == PlatformEnum.WINDOWS;
+        perSystem.setSelected(systemScale); perProc.setSelected(!systemScale);
+        JPanel top = new JPanel();
+        top.setLayout(new BoxLayout(top, BoxLayout.Y_AXIS));
+        top.add(searchRow);
+        top.add(settings);
+        mainPanel.add(top, BorderLayout.NORTH);
 
-	private static void initUi() {
-		resetCpuPercentButtonGroup();
-		resetSortByButtonGroup();
+        model = new ProcessTableModel(columnNames(), !systemScale);
+        processTable.setModel(model);
+        sorter = new TableRowSorter<>(model);
+        sorter.setSortable(0, false);
+        sorter.setSortKeys(List.of(new RowSorter.SortKey(4, SortOrder.DESCENDING)));
+        processTable.setRowSorter(sorter);
+        processTable.setSelectionMode(ListSelectionModel.SINGLE_SELECTION);
+        processTable.setRowHeight(28);
+        processTable.setShowGrid(false);
+        processTable.setAutoResizeMode(JTable.AUTO_RESIZE_LAST_COLUMN);
+        processTable.setTransferHandler(null);
+        processTable.getTableHeader().setReorderingAllowed(false);
+        int[] widths = {34, 65, 65, 62, 79, 92, 95, 95, 85, 180};
+        for (int i = 0; i < widths.length; i++) processTable.getColumnModel().getColumn(i).setPreferredWidth(widths[i]);
+        processTable.getColumnModel().getColumn(0).setMinWidth(34);
+        processTable.getColumnModel().getColumn(0).setMaxWidth(34);
+        processTable.setDefaultRenderer(Icon.class, new IconRenderer());
+        processTable.setDefaultRenderer(Double.class, new NumberRenderer(true));
+        processTable.setDefaultRenderer(Long.class, new NumberRenderer(false));
+        processTable.setDefaultRenderer(String.class, new PlainRenderer());
+        tableScroll = new JScrollPane(processTable);
+        mainPanel.add(tableScroll, BorderLayout.CENTER);
+        tableScroll.getViewport().addChangeListener(e -> captureVisibleRows());
+        sorter.addRowSorterListener(e -> { if (!applying) { captureVisibleRows(); updateCount(); updateDetails(); } });
+        processTable.getSelectionModel().addListSelectionListener(e -> { if (!applying && !e.getValueIsAdjusting()) updateDetails(); });
 
-		processesForm = getInstance();
-		if (PlatformEnum.getCurrentPlatform().equals(PlatformEnum.WINDOWS)) {
-			processesForm.perSystem.setSelected(true);
-		} else {
-			processesForm.perProc.setSelected(true);
-		}
-		processesForm.cpuButton.setSelected(true);
+        details = new JTextArea(3, 1);
+        details.setEditable(false);
+        details.setLineWrap(true);
+        details.setWrapStyleWord(true);
+        details.setOpaque(false);
+        details.setTransferHandler(null);
+        details.setBorder(BorderFactory.createEmptyBorder(4, 4, 4, 4));
+        sampleLabel = new JLabel(text("Waiting for first sample", "等待首次采样"));
+        JPanel bottom = new JPanel(new BorderLayout(0, 4));
+        details.setText(text("Select a process to see read-only details. Command lines and environment values are not collected.", "选择进程可查看只读详情，不采集命令行或环境变量。"));
+        bottom.add(details, BorderLayout.CENTER);
+        bottom.add(sampleLabel, BorderLayout.SOUTH);
+        mainPanel.add(bottom, BorderLayout.SOUTH);
+        search.getDocument().addDocumentListener(new DocumentListener() {
+            public void insertUpdate(DocumentEvent e) { applyFilter(); }
+            public void removeUpdate(DocumentEvent e) { applyFilter(); }
+            public void changedUpdate(DocumentEvent e) { applyFilter(); }
+        });
+        filter.addActionListener(e -> applyFilter());
+        cpuButton.addActionListener(e -> sortColumn(4));
+        cumulativeCpuButton.addActionListener(e -> sortColumn(5));
+        memButton.addActionListener(e -> sortColumn(8));
+        perProc.addActionListener(e -> changeCpuScale(true));
+        perSystem.addActionListener(e -> changeCpuScale(false));
+        mainPanel.addHierarchyListener(e -> {
+            if ((e.getChangeFlags() & java.awt.event.HierarchyEvent.SHOWING_CHANGED) != 0) {
+                if (mainPanel.isShowing()) captureVisibleRows();
+                else visibleIdentities = Set.of();
+            }
+        });
+        mainPanel.revalidate();
+        mainPanel.repaint();
+    }
 
-		processesForm.perProc.addActionListener(e -> {
-			resetCpuPercentButtonGroup();
-			processesForm.perProc.setSelected(true);
-		});
-		processesForm.perSystem.addActionListener(e -> {
-			resetCpuPercentButtonGroup();
-			processesForm.perSystem.setSelected(true);
-		});
+    private static String[] columnNames() {
+        return new String[] { text("Icon", "图标"), "PID", "PPID", text("Threads", "线程"),
+                text("CPU %", "CPU %"), text("Lifetime %", "累计 %"), "VSZ", "RSS",
+                text("Memory %", "内存 %"), text("Process name", "进程名称") };
+    }
 
-		processesForm.cpuButton.addActionListener(e -> {
-			resetSortByButtonGroup();
-			processesForm.cpuButton.setSelected(true);
-		});
-		processesForm.cumulativeCpuButton.addActionListener(e -> {
-			resetSortByButtonGroup();
-			processesForm.cumulativeCpuButton.setSelected(true);
-		});
-		processesForm.memButton.addActionListener(e -> {
-			resetSortByButtonGroup();
-			processesForm.memButton.setSelected(true);
-		});
-	}
+    private void sortColumn(int col) {
+        sorter.setSortKeys(List.of(new RowSorter.SortKey(col, SortOrder.DESCENDING)));
+    }
 
-	/**
-	 * Codes are copied from oshi and have some modifications.
-	 */
-	private static void initInfo() {
-		OperatingSystem os = App.si.getOperatingSystem();
-		ProcessSortOptions sortOptions = captureSortOptions();
-		TableModel model = new DefaultTableModel(parseProcesses(os.getProcesses(null, null, 0), App.si, sortOptions), COLUMNS) {
-			@Override
-			public Class<?> getColumnClass(int column) {
-				if (column == 0) {
+    private void applyFilter() {
+        String q = search.getText().strip().toLowerCase(Locale.ROOT);
+        int kind = filter.getSelectedIndex();
+        sorter.setRowFilter(new RowFilter<>() {
+            @Override public boolean include(Entry<? extends ProcessTableModel, ? extends Integer> entry) {
+                ProcessRow row = model.rows.get(entry.getIdentifier());
+                ProcessSample s = row.sample;
+                boolean nameMatches = q.isEmpty() || s.name.toLowerCase(Locale.ROOT).contains(q) || Integer.toString(s.id.pid).contains(q);
+                if (!nameMatches) return false;
+                return switch (kind) {
+                    case 1 -> row.recentCpu != null && row.recentCpu > 0;
+                    case 2 -> s.rss >= 100_000_000L;
+                    case 3 -> row.recentCpu == null;
+                    default -> true;
+                };
+            }
+        });
+        updateCount();
+        captureVisibleRows();
+        updateDetails();
+    }
 
-					return ImageIcon.class;
-				}
-				return Object.class;
-			}
-		};
-		JTable procTable = getInstance().getProcessTable();
-		procTable.setModel(model);
-		resizeColumns(procTable.getColumnModel());
-		procTable.getColumnModel().getColumn(0).setMaxWidth(32);
-		procTable.getColumnModel().getColumn(0).setMinWidth(32);
-		procTable.setShowGrid(true);
+    private void updateCount() {
+        if (countLabel != null) countLabel.setText(processTable.getRowCount() + " / " + model.getRowCount()
+                + " " + text("processes", "个进程"));
+    }
 
-		DefaultTableCellRenderer hr = (DefaultTableCellRenderer) procTable.getTableHeader()
-			.getDefaultRenderer();
-		// The name of header column turn to left
-		hr.setHorizontalAlignment(DefaultTableCellRenderer.LEFT);
+    private void captureVisibleRows() {
+        if (model == null || tableScroll == null || !mainPanel.isShowing() || processTable.getRowCount() == 0) {
+            visibleIdentities = Set.of(); return;
+        }
+        Rectangle r = tableScroll.getViewport().getViewRect();
+        int first = processTable.rowAtPoint(new Point(0, r.y));
+        int last = processTable.rowAtPoint(new Point(0, Math.max(r.y, r.y + r.height - 1)));
+        if (first < 0) { visibleIdentities = Set.of(); return; }
+        if (last < 0) last = processTable.getRowCount() - 1;
+        LinkedHashSet<ProcessIdentity> set = new LinkedHashSet<>();
+        for (int v = first; v <= last && v < first + MAX_VISIBLE_ROWS; v++) {
+            int m = processTable.convertRowIndexToModel(v);
+            if (m >= 0 && m < model.rows.size()) set.add(model.rows.get(m).sample.id);
+        }
+        visibleIdentities = Collections.unmodifiableSet(set);
+    }
 
-		// Swing Timer fires on EDT; heavy OSHI/icon work runs in background
-		Timer timer = new Timer(UiConsts.REFRESH_SLOW, e -> {
-			if (!refreshInFlight.compareAndSet(false, true)) {
-				return;
-			}
-			ProcessSortOptions options = captureSortOptions();
-			ThreadUtil.execute(() -> {
-				try {
-					Object[][] newData = parseProcesses(os.getProcesses(null, null, 0), App.si, options);
-					EdtUtil.run(() -> {
-						try {
-							applyProcessTableData(procTable, newData);
-						} finally {
-							refreshInFlight.set(false);
-						}
-					});
-				} catch (Exception ex) {
-					refreshInFlight.set(false);
-					logger.error(ex);
-				}
-			});
-		});
-		timer.start();
-	}
+    private ProcessIdentity selectedIdentity() {
+        int v = processTable.getSelectedRow();
+        if (v < 0) return null;
+        int m = processTable.convertRowIndexToModel(v);
+        if (m < 0 || m >= model.rows.size()) return null;
+        ProcessIdentity id = model.rows.get(m).sample.id;
+        return id.valid() ? id : null;
+    }
 
-	private static ProcessSortOptions captureSortOptions() {
-		processesForm = getInstance();
-		return new ProcessSortOptions(
-			processesForm.cpuButton.isSelected(),
-			processesForm.cumulativeCpuButton.isSelected(),
-			processesForm.perProc.isSelected()
-		);
-	}
-
-	private static void applyProcessTableData(JTable procTable, Object[][] newData) {
-		DefaultTableModel tableModel = (DefaultTableModel) procTable.getModel();
-		int rowCount = tableModel.getRowCount();
-		for (int row = 0; row < newData.length; row++) {
-			if (row < rowCount) {
-				// Overwrite row
-				for (int col = 0; col < newData[row].length; col++) {
-					tableModel.setValueAt(newData[row][col], row, col);
-				}
-			} else {
-				// Add row
-				tableModel.addRow(newData[row]);
-			}
-		}
-		// Delete any extra rows
-		for (int row = rowCount - 1; row >= newData.length; row--) {
-			tableModel.removeRow(row);
-		}
-	}
-
-	/**
-	 * Codes are copied from oshi and have some modifications.
-	 *
-	 * @param list
-	 * @param si
-	 * @param options sort / CPU% display options captured on the EDT
-	 * @return
-	 */
-	private static Object[][] parseProcesses(List<OSProcess> list, SystemInfo si, ProcessSortOptions options) {
-		long totalMem = si.getHardware().getMemory().getTotal();
-		int cpuCount = si.getHardware().getProcessor().getLogicalProcessorCount();
-		// Build a map with a value for each process to control the sort
-		Map<OSProcess, Double> processSortValueMap = new HashMap<>();
-		for (OSProcess p : list) {
-			int pid = p.getProcessID();
-			// Ignore the Idle process on Windows
-			if (pid > 0 || !PlatformEnum.getCurrentPlatform().equals(PlatformEnum.WINDOWS)) {
-				// Set up for appropriate sort
-				if (options.sortByCpu) {
-					processSortValueMap.put(p, p.getProcessCpuLoadBetweenTicks(priorSnapshotMap.get(pid)));
-				} else if (options.sortByCumulativeCpu) {
-					processSortValueMap.put(p, p.getProcessCpuLoadCumulative());
-				} else {
-					processSortValueMap.put(p, (double) p.getResidentMemory());
-				}
-			}
-		}
-		// Now sort the list by the values
-		List<Map.Entry<OSProcess, Double>> procList = new ArrayList<>(processSortValueMap.entrySet());
-		procList.sort(Map.Entry.comparingByValue());
-		// Insert into array in reverse order (lowest sort value last)
-		int i = procList.size();
-		Object[][] procArr = new Object[i][COLUMNS.length];
-		// These are in descending CPU order
-		for (Map.Entry<OSProcess, Double> e : procList) {
-			OSProcess p = e.getKey();
-			// Matches order of COLUMNS field
-			i--;
-			int pid = p.getProcessID();
-			procArr[i][0] = getProcessIcon(p.getPath());
-			procArr[i][1] = pid;
-			procArr[i][2] = p.getParentProcessID();
-			procArr[i][3] = p.getThreadCount();
-			// OSHI load ≈ 1.0 for one fully busy logical processor.
-			// "of one Processor" => percent of a single core; "of System" => percent of all cores.
-			if (options.perProc) {
-				procArr[i][4] = String.format("%.1f",
-					100d * p.getProcessCpuLoadBetweenTicks(priorSnapshotMap.get(pid)));
-				procArr[i][5] = String.format("%.1f", 100d * p.getProcessCpuLoadCumulative());
-			} else {
-				procArr[i][4] = String.format("%.1f",
-					100d * p.getProcessCpuLoadBetweenTicks(priorSnapshotMap.get(pid)) / cpuCount);
-				procArr[i][5] = String.format("%.1f", 100d * p.getProcessCpuLoadCumulative() / cpuCount);
-			}
-			procArr[i][6] = FormatUtil.formatBytes(p.getVirtualSize());
-			procArr[i][7] = FormatUtil.formatBytes(p.getResidentMemory());
-			procArr[i][8] = String.format("%.1f", 100d * p.getResidentMemory() / totalMem);
-			procArr[i][9] = p.getName();
-		}
-		// Re-populate snapshot map
-		priorSnapshotMap.clear();
-		for (OSProcess p : list) {
-			priorSnapshotMap.put(p.getProcessID(), p);
-		}
-		return procArr;
-	}
-
-	private static final class ProcessSortOptions {
-		private final boolean sortByCpu;
-		private final boolean sortByCumulativeCpu;
-		private final boolean perProc;
-
-		private ProcessSortOptions(boolean sortByCpu, boolean sortByCumulativeCpu, boolean perProc) {
-			this.sortByCpu = sortByCpu;
-			this.sortByCumulativeCpu = sortByCumulativeCpu;
-			this.perProc = perProc;
-		}
-	}
-
-	/**
-	 * Retrieves the executable's associated icon if available, or returns null.
-	 *
-	 * @param fullProcessPathName The full path of the executable process.
-	 * @return The associated icon, or null if not found.
-	 */
-	private static Icon getProcessIcon(String fullProcessPathName) {
-		if (iconCacheMap.containsKey(fullProcessPathName)) {
-			return iconCacheMap.get(fullProcessPathName);
-		}
-
-		File file = new File(fullProcessPathName);
-		if (!file.exists()) {
-			// Alternatively, provide a default icon or return nul
-			return UIManager.getIcon("FileView.fileIcon");
-		}
-
-		try {
-			if (SystemUtils.IS_OS_WINDOWS) {
-				Icon icon = FileSystemView.getFileSystemView().getSystemIcon(file);
-				iconCacheMap.put(fullProcessPathName, icon);
-				return icon;
-			}
-
-      if (SystemUtils.IS_OS_LINUX) {
-        // investigate why getPath or getCommandLine is "" on kali
-      }
-
-			// macOS-specific icon retrieval
-			// maybe find a simpler solution
-			// Todo : fix various icons like VLC ...
-			if (SystemUtils.IS_OS_MAC && fullProcessPathName.contains("MacOS")) {
-				String iconPathSplit = fullProcessPathName.split("MacOS")[0];
-				String plistFilePath = iconPathSplit + "Info.plist";
-
-				File pListFile = getFileWithSpaceUri(plistFilePath);
-				if (pListFile.exists()) {
-					Map<String, Object> properties = Plist.load(plistFilePath);
-					String cFBundleIconFile = (String) properties.get("CFBundleIconFile");
-					String iconFilePath = iconPathSplit + "Resources/" + cFBundleIconFile;
-
-					// Ensure file path ends with ".icns"
-					if (!iconFilePath.endsWith(".icns")) {
-						iconFilePath += ".icns";
-					}
-
-					File iconFile = getFileWithSpaceUri(iconFilePath);
-					if (iconFile.canRead()) {
-						List<BufferedImage> iconImages = new IcnsImageParser().getAllBufferedImages(iconFile);
-						Optional<BufferedImage> resultImage = iconImages
-							.stream().parallel()
-							.filter(num -> num.getRaster().getHeight() == 32).findAny();
-
-						if (resultImage.isPresent()) {
-							BufferedImage bufferedImageR = resizeImage(resultImage.get(), 26, 26);
-							Icon icon = new ImageIcon(bufferedImageR);
-							iconCacheMap.put(fullProcessPathName, icon);
-							return icon;
-						}
-
-					}
-				}
-			}
-		} catch (Exception e) {
-			logger.warn("Failed to load process icon for {}: {}", fullProcessPathName, e.toString());
-		}
-		return UIManager.getIcon("FileView.fileIcon");
-	}
-
-	/**
-	 *  Workaround to open folders files with spaces
-	 *  @param filePath
-	 *  @return file
-	 */
-	private static File getFileWithSpaceUri(String filePath) throws URISyntaxException {
-		URI outputURI = new URI(("file:///" + filePath.replaceAll(" ", "%20")));
-		File outputFile = new File(outputURI);
-		return outputFile;
-	}
-
-	/**
-	 * ResizeImage BufferedImage to given targetWidth targetHeight preserve transparency
-	 *
-	 * @param originalImage
-	 * @param targetWidth
-	 * @param targetHeight
-	 * @return resizeImage
-	 */
-	public static BufferedImage resizeImage(BufferedImage originalImage, int targetWidth, int targetHeight) throws IOException {
-		BufferedImage resizedImage = new BufferedImage(targetWidth, targetHeight, BufferedImage.TYPE_INT_ARGB_PRE);
-		Graphics2D graphics2D = resizedImage.createGraphics();
-		graphics2D.drawImage(originalImage, 0, 0, targetWidth, targetHeight, null);
-		graphics2D.dispose();
-		return resizedImage;
-	}
-
-
-	/**
-     * Codes are copied from oshi and have some modifications.
-     *
-     * @param tableColumnModel
-     */
-    private static void resizeColumns(TableColumnModel tableColumnModel) {
-        TableColumn column;
-        int tW = tableColumnModel.getTotalColumnWidth();
-        int cantCols = tableColumnModel.getColumnCount();
-        for (int i = 0; i < cantCols; i++) {
-            column = tableColumnModel.getColumn(i);
-            int pWidth = (int) Math.round(COLUMN_WIDTH_PERCENT[i] * tW);
-            column.setPreferredWidth(pWidth);
+    private void restoreSelection(ProcessIdentity identity) {
+        processTable.clearSelection();
+        if (identity == null || !identity.valid()) return;
+        int found = model.indexOf(identity);
+        if (found >= 0) {
+            int view = processTable.convertRowIndexToView(found);
+            if (view >= 0) processTable.setRowSelectionInterval(view, view);
         }
     }
 
-    private static void resetSortByButtonGroup() {
-        processesForm = getInstance();
-
-        processesForm.cpuButton.setSelected(false);
-        processesForm.cumulativeCpuButton.setSelected(false);
-        processesForm.memButton.setSelected(false);
+    private void changeCpuScale(boolean perCore) {
+        ProcessIdentity selected = selectedIdentity();
+        applying = true;
+        try { model.setPerCore(perCore); restoreSelection(selected); }
+        finally { applying = false; }
+        captureVisibleRows();
+        updateDetails();
     }
 
-    private static void resetCpuPercentButtonGroup() {
-        processesForm = getInstance();
+    private void updateDetails() {
+        if (details == null) return;
+        int v = processTable.getSelectedRow();
+        if (v < 0) {
+            details.setText(text("Select a process to see read-only details. Command lines and environment values are not collected.",
+                    "选择进程可查看只读详情，不采集命令行或环境变量。"));
+            return;
+        }
+        int m = processTable.convertRowIndexToModel(v);
+        if (m < 0 || m >= model.rows.size()) return;
+        ProcessRow row = model.rows.get(m);
+        ProcessSample s = row.sample;
+        details.setText(s.name + "   ·   PID " + s.id.pid + "   ·   PPID " + s.parentPid + "   ·   "
+                + text("Started: ", "启动时间：") + date(s.id.startTime) + "\n"
+                + text("State: ", "状态：") + s.state + "   ·   " + text("Threads: ", "线程：") + s.threads
+                + "   ·   CPU " + percent(model.scaled(row.recentCpu)) + "   ·   RSS " + bytes(s.rss) + "   ·   VSZ " + bytes(s.vsz)
+                + "\n" + text("CPU may be unknown until two samples of the same process are available.", "同一进程需要至少两次采样才能计算实时 CPU 占用。"));
+        details.setCaretPosition(0);
+    }
 
-        processesForm.perProc.setSelected(false);
-        processesForm.perSystem.setSelected(false);
+    private static String date(long ms) {
+        if (ms <= 0) return "—";
+        try {
+            return DateTimeFormatter.ofLocalizedDateTime(FormatStyle.MEDIUM)
+                    .withZone(ZoneId.systemDefault()).format(Instant.ofEpochMilli(ms));
+        } catch (Exception ignored) { return "—"; }
+    }
+
+    // OSHI and file/icon work never run on the EDT.
+    private void sample() {
+        try {
+            long now = System.nanoTime();
+            long generation = SamplingService.generation(PAGE_ID);
+            Map<ProcessIdentity, Counters> baseline = baselineFor(prior, priorGeneration, generation, now - priorAt);
+            Map<ProcessIdentity, Counters> next = new HashMap<>();
+            int cores = Math.max(1, App.si.getHardware().getProcessor().getLogicalProcessorCount());
+            long memory = App.si.getHardware().getMemory().getTotal();
+            List<ProcessRow> rows = new ArrayList<>();
+            Set<ProcessIdentity> visible = visibleIdentities;
+            int remainingIconLookups = MAX_ICON_LOOKUPS;
+            boolean windows = PlatformEnum.getCurrentPlatform() == PlatformEnum.WINDOWS;
+            for (OSProcess p : App.si.getOperatingSystem().getProcesses(null, null, 0)) {
+                ProcessSample s;
+                try {
+                    int pid = p.getProcessID();
+                    if (windows && pid <= 0) continue;
+                    ProcessIdentity id = new ProcessIdentity(pid, p.getStartTime());
+                    Counters c = new Counters(p.getKernelTime(), p.getUserTime(), p.getUpTime());
+                    s = new ProcessSample(id, p.getParentProcessID(), p.getThreadCount(), plain(p.getName()),
+                            p.getVirtualSize(), p.getResidentMemory(), plain(String.valueOf(p.getState())), c);
+                } catch (RuntimeException ignored) { continue; } // a disappearing/protected process must not break sampling
+                Double recentCpu = cpuBetween(s.id, s.counters, baseline);
+                Double lifetimeCpu = lifetime(s.counters);
+                if (s.id.valid()) next.put(s.id, s.counters);
+                Icon icon = null;
+                if (visible.contains(s.id)) {
+                    try {
+                        String path = p.getPath(); // only on-screen rows need an executable path for their icon
+                        if (path != null && !path.isBlank()) {
+                            Optional<Icon> cached = iconCache.get(path);
+                            if (cached == null && remainingIconLookups > 0) {
+                                remainingIconLookups--;
+                                cached = Optional.ofNullable(loadIcon(path));
+                                iconCache.put(path, cached);
+                                while (iconCache.size() > MAX_ICON_CACHE) iconCache.remove(iconCache.keySet().iterator().next());
+                            }
+                            if (cached != null) icon = cached.orElse(null);
+                        }
+                    } catch (RuntimeException ignored) { /* generic icon fallback */ }
+                }
+                Double mem = memory > 0 && s.rss >= 0 ? 100d * s.rss / memory : null;
+                rows.add(new ProcessRow(s, recentCpu, lifetimeCpu, mem, icon));
+            }
+            prior = next;
+            priorAt = now;
+            priorGeneration = generation;
+            List<ProcessRow> snapshot = List.copyOf(rows);
+            long timestamp = System.currentTimeMillis();
+            SamplingService.publish(PAGE_ID, () -> applySnapshot(snapshot, cores, timestamp));
+        } catch (RuntimeException e) {
+            // Do not log process paths, command lines, or environment values.
+            SamplingService.publish(PAGE_ID, () -> sampleLabel.setText(text("Refresh failed; showing previous sample. Retry when ready.",
+                    "刷新失败，仍显示上一次采样数据，请稍后重试。")));
+            throw new IllegalStateException("Process snapshot unavailable");
+        }
+    }
+
+    private void applySnapshot(List<ProcessRow> rows, int cores, long timestamp) {
+        ProcessIdentity identity = selectedIdentity();
+        applying = true;
+        processTable.getSelectionModel().setValueIsAdjusting(true);
+        try {
+            model.replace(rows, cores);
+            restoreSelection(identity);
+            lastSampleAt = timestamp;
+            sampleLabel.setText(text("Last updated: ", "更新于：") + date(lastSampleAt)
+                    + "   ·   " + text("Read-only • CPU over the sampling interval", "只读 · CPU 为采样间隔占用"));
+        } finally {
+            processTable.getSelectionModel().setValueIsAdjusting(false);
+            applying = false;
+        }
+        captureVisibleRows();
+        updateCount();
+        updateDetails();
+    }
+
+    private static Icon loadIcon(String executable) {
+        try {
+            // Never attempt UNC/network-style paths; leave unusual/unavailable icons generic.
+            if (executable.startsWith("\\") || executable.startsWith("//")) return null;
+            Path path = Path.of(executable);
+            if (!path.isAbsolute() || !path.toFile().exists()) return null;
+            File iconFile = path.toFile();
+            // On macOS ask Finder for the enclosing .app icon rather than parsing an arbitrary plist or ICNS.
+            for (Path parent = path.getParent(); parent != null; parent = parent.getParent()) {
+                if (parent.getFileName() != null && parent.getFileName().toString().toLowerCase(Locale.ROOT).endsWith(".app")) {
+                    iconFile = parent.toFile(); break;
+                }
+            }
+            return FileSystemView.getFileSystemView().getSystemIcon(iconFile, 24, 24);
+        } catch (RuntimeException ignored) { return null; }
+    }
+
+    static String plain(String value) {
+        if (value == null || value.isBlank()) return "—";
+        StringBuilder safe = new StringBuilder();
+        value.codePoints().limit(256).forEach(c -> safe.appendCodePoint(Character.isISOControl(c) ? 0xfffd : c));
+        return safe.toString();
+    }
+
+    record ProcessIdentity(int pid, long startTime) { boolean valid() { return pid >= 0 && startTime > 0; } }
+    record Counters(long kernel, long user, long uptime) {}
+    record ProcessSample(ProcessIdentity id, int parentPid, int threads, String name, long vsz, long rss, String state, Counters counters) {}
+    record ProcessRow(ProcessSample sample, Double recentCpu, Double lifetimeCpu, Double memoryPct, Icon icon) {}
+
+    static Map<ProcessIdentity, Counters> baselineFor(Map<ProcessIdentity, Counters> prior, long priorGeneration, long generation, long elapsedNanos) {
+        return generation >= 0 && priorGeneration == generation && elapsedNanos >= 0 && elapsedNanos <= MAX_SAMPLE_GAP_NS ? prior : Map.of();
+    }
+
+    // Ratios are raw one-logical-core values (1.0 == 100%). Never substitute lifetime load for a missing delta.
+    static Double cpuBetween(ProcessIdentity identity, Counters now, Map<ProcessIdentity, Counters> baseline) {
+        Counters before = baseline.get(identity);
+        if (!identity.valid() || before == null || now.uptime <= before.uptime || before.uptime < 0 ||
+                now.kernel < before.kernel || now.user < before.user || before.kernel < 0 || before.user < 0) return null;
+        double ratio = ((double) now.kernel - before.kernel + (double) now.user - before.user) / (now.uptime - before.uptime);
+        return Double.isFinite(ratio) && ratio >= 0 ? ratio : null;
+    }
+    static Double lifetime(Counters c) {
+        if (c.uptime <= 0 || c.kernel < 0 || c.user < 0) return null;
+        double r = ((double) c.kernel + c.user) / c.uptime;
+        return Double.isFinite(r) && r >= 0 ? r : null;
+    }
+    static String percent(Double value) { return value == null || !Double.isFinite(value) ? "—" : String.format(Locale.getDefault(), "%.1f%%", value); }
+    static String bytes(long value) { return value < 0 ? "—" : FormatUtil.formatBytes(value); }
+
+    static final class ProcessTableModel extends AbstractTableModel {
+        private final String[] columns;
+        private List<ProcessRow> rows = List.of();
+        private int cores = 1;
+        private boolean perCore;
+        ProcessTableModel(String[] columns, boolean perCore) { this.columns = columns.clone(); this.perCore = perCore; }
+        void replace(List<ProcessRow> snapshot, int cores) { this.rows = List.copyOf(snapshot); this.cores = Math.max(1, cores); fireTableDataChanged(); }
+        void setPerCore(boolean perCore) { if (this.perCore != perCore) { this.perCore = perCore; fireTableDataChanged(); } }
+        Double scaled(Double ratio) { return ratio == null ? null : ratio * 100 / (perCore ? 1 : cores); }
+        int indexOf(ProcessIdentity identity) {
+            if (identity == null || !identity.valid()) return -1;
+            for (int i = 0; i < rows.size(); i++) if (rows.get(i).sample.id.equals(identity)) return i;
+            return -1;
+        }
+        @Override public int getRowCount() { return rows.size(); }
+        @Override public int getColumnCount() { return columns.length; }
+        @Override public String getColumnName(int i) { return columns[i]; }
+        @Override public boolean isCellEditable(int row, int col) { return false; }
+        @Override public Class<?> getColumnClass(int c) {
+            return switch (c) {
+                case 0 -> Icon.class;
+                case 1, 2, 3 -> Integer.class;
+                case 4, 5, 8 -> Double.class;
+                case 6, 7 -> Long.class;
+                default -> String.class;
+            };
+        }
+        @Override public Object getValueAt(int row, int col) {
+            ProcessRow r = rows.get(row);
+            ProcessSample s = r.sample;
+            return switch (col) {
+                case 0 -> r.icon; case 1 -> s.id.pid; case 2 -> s.parentPid; case 3 -> s.threads;
+                case 4 -> scaled(r.recentCpu); case 5 -> scaled(r.lifetimeCpu); case 6 -> s.vsz >= 0 ? s.vsz : null;
+                case 7 -> s.rss >= 0 ? s.rss : null; case 8 -> r.memoryPct; case 9 -> s.name;
+                default -> null;
+            };
+        }
+    }
+    private static final class PlainRenderer extends DefaultTableCellRenderer {
+        PlainRenderer() { putClientProperty("html.disable", true); }
+    }
+    private static final class NumberRenderer extends DefaultTableCellRenderer {
+        private final boolean percentage;
+        NumberRenderer(boolean percentage) { this.percentage = percentage; setHorizontalAlignment(SwingConstants.RIGHT); }
+        @Override protected void setValue(Object value) {
+            setText(value == null ? "—" : percentage ? percent(((Number) value).doubleValue()) : bytes(((Number) value).longValue()));
+        }
+    }
+    private static final class IconRenderer extends DefaultTableCellRenderer {
+        IconRenderer() { setHorizontalAlignment(SwingConstants.CENTER); }
+        @Override protected void setValue(Object value) {
+            setText("");
+            setIcon(value instanceof Icon i ? i : UIManager.getIcon("FileView.fileIcon"));
+        }
     }
 
 	{

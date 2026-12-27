@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import http.client
 import shutil
 import sys
 import tarfile
@@ -102,9 +103,18 @@ def safe_extract_tar(archive_path: Path, destination: Path) -> None:
         for member in archive.getmembers():
             member_path = destination / member.name
             resolved = member_path.resolve()
-            if not str(resolved).startswith(str(destination.resolve())):
+            if not resolved.is_relative_to(destination.resolve()):
                 raise RuntimeError(f"Refusing to extract unsafe archive entry: {member.name}")
-        archive.extractall(destination)
+            if member.issym() or member.islnk():
+                linked = (member_path.parent if member.issym() else destination) / member.linkname
+                if not linked.resolve().is_relative_to(destination.resolve()):
+                    raise RuntimeError("Refusing to extract external archive link")
+            if member.ischr() or member.isblk() or member.isfifo():
+                raise RuntimeError("Refusing to extract special archive entry")
+        if hasattr(tarfile, "data_filter"):
+            archive.extractall(destination, filter="data")
+        else:
+            archive.extractall(destination)
 
 
 def safe_extract_zip(archive_path: Path, destination: Path) -> None:
@@ -112,54 +122,49 @@ def safe_extract_zip(archive_path: Path, destination: Path) -> None:
         for member in archive.infolist():
             member_path = destination / member.filename
             resolved = member_path.resolve()
-            if not str(resolved).startswith(str(destination.resolve())):
+            if not resolved.is_relative_to(destination.resolve()):
                 raise RuntimeError(f"Refusing to extract unsafe archive entry: {member.filename}")
         archive.extractall(destination)
 
 
 def download_file(url: str, destination: Path) -> None:
+    """Publish only a complete archive into the shared cache, with bounded retries."""
     destination.parent.mkdir(parents=True, exist_ok=True)
+    partial = destination.with_name(destination.name + ".partial")
     request = urllib.request.Request(
         url,
-        headers={
-            "User-Agent": "MooInfo-JDK-Prep/1.0",
-            "Accept": "application/octet-stream",
-        },
+        headers={"User-Agent": "MooInfo-JDK-Prep/1.2", "Accept": "application/octet-stream"},
     )
-    with urllib.request.urlopen(request, timeout=120) as response, destination.open("wb") as output:
-        total_size_header = response.headers.get("Content-Length")
-        total_size = int(total_size_header) if total_size_header and total_size_header.isdigit() else None
-        if total_size is None:
-            log("    download size: unknown")
-        else:
-            log(f"    download size: {format_size(total_size)}")
-
-        bytes_written = 0
-        last_reported = 0
-        last_report_time = time.monotonic()
-        while True:
-            chunk = response.read(1024 * 1024)
-            if not chunk:
-                break
-            output.write(chunk)
-            bytes_written += len(chunk)
-            now = time.monotonic()
-            should_report = False
-            if total_size is None:
-                should_report = bytes_written - last_reported >= 10 * 1024 * 1024 or now - last_report_time >= 5
-            else:
-                should_report = bytes_written - last_reported >= 10 * 1024 * 1024 or now - last_report_time >= 5 or bytes_written == total_size
-
-            if should_report:
-                if total_size:
-                    percent = bytes_written / total_size * 100
-                    log(f"    downloading: {format_size(bytes_written)} / {format_size(total_size)} ({percent:.1f}%)")
-                else:
-                    log(f"    downloading: {format_size(bytes_written)}")
-                last_reported = bytes_written
-                last_report_time = now
-
-        log(f"    downloaded : {format_size(bytes_written)}")
+    for attempt in range(3):
+        try:
+            with urllib.request.urlopen(request, timeout=45) as response, partial.open("wb") as output:
+                length = response.headers.get("Content-Length")
+                total_size = int(length) if length and length.isdigit() else None
+                bytes_written = 0
+                last_reported = 0
+                log("    download size: " + (format_size(total_size) if total_size else "unknown"))
+                while True:
+                    chunk = response.read(1024 * 1024)
+                    if not chunk:
+                        break
+                    output.write(chunk)
+                    bytes_written += len(chunk)
+                    if total_size is not None and bytes_written > total_size:
+                        raise OSError("Download exceeded Content-Length")
+                    if bytes_written - last_reported >= 10 * 1024 * 1024:
+                        log("    downloading: " + format_size(bytes_written))
+                        last_reported = bytes_written
+                if bytes_written <= 0 or (total_size is not None and bytes_written != total_size):
+                    raise OSError("Incomplete JDK download")
+            partial.replace(destination)
+            log("    downloaded : " + format_size(bytes_written))
+            return
+        except (OSError, RuntimeError, http.client.HTTPException):
+            partial.unlink(missing_ok=True)
+            if attempt == 2:
+                raise
+            log("    transient download failure; retrying")
+            time.sleep(2 ** attempt)
 
 
 def locate_java_home(root: Path) -> Path:
@@ -266,7 +271,7 @@ def prepare_target(
         install_from_existing_java_home(install_home, java_home_override)
         write_metadata(install_home, spec, version, f"java-home:{java_home_override}")
     else:
-        if not archive_path.exists():
+        if not archive_path.is_file() or archive_path.stat().st_size == 0:
             log(f"    download -> {archive_path.name}")
             download_file(source_url, archive_path)
         else:
@@ -306,7 +311,7 @@ def ensure_jmods(install_home: Path, spec: TargetSpec, jmods_url: str, archive_p
         log(f"    jmods reuse : {install_home / 'jmods'}")
         return
 
-    if not archive_path.exists():
+    if not archive_path.is_file() or archive_path.stat().st_size == 0:
         log(f"    download -> {archive_path.name}")
         download_file(jmods_url, archive_path)
     else:

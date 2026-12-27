@@ -10,6 +10,8 @@ import com.luoboduner.moo.info.ui.dialog.SettingDialog;
 import com.luoboduner.moo.info.ui.dialog.SystemEnvResultDialog;
 import com.luoboduner.moo.info.ui.dialog.SystemInfoTestDialog;
 import com.luoboduner.moo.info.ui.form.MainWindow;
+import com.luoboduner.moo.info.ui.form.ReportForm;
+import static com.luoboduner.moo.info.util.I18n.text;
 import com.luoboduner.moo.info.util.SystemUtil;
 import com.luoboduner.moo.info.util.UpgradeUtil;
 import lombok.extern.slf4j.Slf4j;
@@ -99,43 +101,43 @@ public class TopMenuBar extends JMenuBar {
         TopMenuBar topMenuBar = getInstance();
         // ---------App
         JMenu appMenu = new JMenu();
-        appMenu.setText("App");
+        appMenu.setText(text("App","应用"));
         // Setting
         JMenuItem settingMenuItem = new JMenuItem();
-        settingMenuItem.setText("Settings");
+        settingMenuItem.setText(text("Settings","设置"));
         settingMenuItem.addActionListener(e -> settingActionPerformed());
         appMenu.add(settingMenuItem);
 
         // Show logs
         JMenuItem logMenuItem = new JMenuItem();
-        logMenuItem.setText("Show logs");
+        logMenuItem.setText(text("Show logs","查看日志"));
         logMenuItem.addActionListener(e -> logActionPerformed());
         appMenu.add(logMenuItem);
 
         // System Info Test
         JMenuItem syInfoTestMenuItem = new JMenuItem();
-        syInfoTestMenuItem.setText("System Info Test");
+        syInfoTestMenuItem.setText(text("Diagnostic report","诊断报告"));
         syInfoTestMenuItem.addActionListener(e -> sysInfoTestActionPerformed());
         appMenu.add(syInfoTestMenuItem);
 
         // System environment variables
         JMenuItem sysEnvMenuItem = new JMenuItem();
-        sysEnvMenuItem.setText("System environment variables");
+        sysEnvMenuItem.setText(text("Environment variables","环境变量"));
         sysEnvMenuItem.addActionListener(e -> sysEnvActionPerformed());
         appMenu.add(sysEnvMenuItem);
 
         // Exit
         JMenuItem exitMenuItem = new JMenuItem();
-        exitMenuItem.setText("Exit");
+        exitMenuItem.setText(text("Exit","退出"));
         exitMenuItem.addActionListener(e -> exitActionPerformed());
         appMenu.add(exitMenuItem);
         topMenuBar.add(appMenu);
 
         // ---------Appearance
         JMenu appearanceMenu = new JMenu();
-        appearanceMenu.setText("Appearance");
+        appearanceMenu.setText(text("Appearance","外观"));
 
-        JCheckBoxMenuItem defaultMaxWindowitem = new JCheckBoxMenuItem("Maximize window by Default");
+        JCheckBoxMenuItem defaultMaxWindowitem = new JCheckBoxMenuItem(text("Maximize window by default","默认最大化窗口"));
         defaultMaxWindowitem.setSelected(App.config.isDefaultMaxWindow());
         defaultMaxWindowitem.addActionListener(e -> {
             boolean selected = defaultMaxWindowitem.isSelected();
@@ -149,7 +151,7 @@ public class TopMenuBar extends JMenuBar {
         });
         appearanceMenu.add(defaultMaxWindowitem);
 
-        JCheckBoxMenuItem unifiedBackgrounditem = new JCheckBoxMenuItem("Window color immersive");
+        JCheckBoxMenuItem unifiedBackgrounditem = new JCheckBoxMenuItem(text("Unified window background","统一窗口背景"));
         unifiedBackgrounditem.setSelected(App.config.isUnifiedBackground());
         unifiedBackgrounditem.addActionListener(e -> {
             boolean selected = unifiedBackgrounditem.isSelected();
@@ -161,39 +163,50 @@ public class TopMenuBar extends JMenuBar {
         appearanceMenu.add(unifiedBackgrounditem);
 
         themeMenu = new JMenu();
-        themeMenu.setText("Theme");
+        themeMenu.setText(text("Theme","主题"));
 
         initThemesMenu();
 
         appearanceMenu.add(themeMenu);
 
         fontFamilyMenu = new JMenu();
-        fontFamilyMenu.setText("Font Family");
+        fontFamilyMenu.setText(text("Font Family","字体"));
         initFontFamilyMenu();
 
         appearanceMenu.add(fontFamilyMenu);
 
         fontSizeMenu = new JMenu();
-        fontSizeMenu.setText("Font Size");
+        fontSizeMenu.setText(text("Font Size","字号"));
         initFontSizeMenu();
 
         appearanceMenu.add(fontSizeMenu);
 
+        JMenu languageMenu = new JMenu(text("Language","语言"));
+        ButtonGroup languageGroup = new ButtonGroup();
+        String savedLanguage=App.config.getProps("uiLanguage");
+        for (String[] option : new String[][]{{"system",text("System default","跟随系统")},{"en","English"},{"zh","简体中文"}}) {
+            JRadioButtonMenuItem item=new JRadioButtonMenuItem(option[1]);
+            item.setSelected(option[0].equals(savedLanguage==null?"system":savedLanguage));
+            item.addActionListener(e->{App.config.setProps("uiLanguage",option[0]);App.config.save();
+                JOptionPane.showMessageDialog(App.mainFrame,text("Restart MooInfo to apply the language change.","请重启 MooInfo 以应用语言更改。"));});
+            languageGroup.add(item);languageMenu.add(item);
+        }
+        appearanceMenu.add(languageMenu);
         topMenuBar.add(appearanceMenu);
 
         // ---------About
         JMenu aboutMenu = new JMenu();
-        aboutMenu.setText("About");
+        aboutMenu.setText(text("About","关于"));
 
         // Check for Updates
         JMenuItem checkForUpdatesItem = new JMenuItem();
-        checkForUpdatesItem.setText("Check for Updates");
+        checkForUpdatesItem.setText(text("Check for Updates","检查更新"));
         checkForUpdatesItem.addActionListener(e -> checkForUpdatesActionPerformed());
         aboutMenu.add(checkForUpdatesItem);
 
         // About
         JMenuItem aboutMenuItem = new JMenuItem();
-        aboutMenuItem.setText("About");
+        aboutMenuItem.setText(text("About","关于"));
         aboutMenuItem.addActionListener(e -> aboutActionPerformed());
         aboutMenu.add(aboutMenuItem);
 
@@ -346,38 +359,9 @@ public class TopMenuBar extends JMenuBar {
         }
     }
 
-    private void sysInfoTestActionPerformed() {
-        try {
-            SystemInfoTestDialog dialog = new SystemInfoTestDialog();
-            dialog.pack();
-            dialog.setVisible(true);
-        } catch (Exception e2) {
-            log.error("Show system info test dialog failed", e2);
-        }
-    }
+    private void sysInfoTestActionPerformed() { ReportForm.open(App.mainFrame); }
 
-    private void sysEnvActionPerformed() {
-        try {
-            SystemEnvResultDialog dialog = new SystemEnvResultDialog();
-
-            dialog.appendTextArea("------------System.getenv---------------");
-            Map<String, String> map = System.getenv();
-            for (Map.Entry<String, String> envEntry : map.entrySet()) {
-                dialog.appendTextArea(envEntry.getKey() + "=" + envEntry.getValue());
-            }
-
-            dialog.appendTextArea("------------System.getProperties---------------");
-            Properties properties = System.getProperties();
-            for (Map.Entry<Object, Object> objectObjectEntry : properties.entrySet()) {
-                dialog.appendTextArea(objectObjectEntry.getKey() + "=" + objectObjectEntry.getValue());
-            }
-
-            dialog.pack();
-            dialog.setVisible(true);
-        } catch (Exception e2) {
-            log.error("Show system environment variables failed", e2);
-        }
-    }
+    private void sysEnvActionPerformed() { MainWindow.getInstance().selectPage("variables"); }
 
     private void logActionPerformed() {
         try {

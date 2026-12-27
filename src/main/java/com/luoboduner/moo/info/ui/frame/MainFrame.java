@@ -11,6 +11,8 @@ import com.luoboduner.moo.info.util.SystemUtil;
 
 import javax.swing.*;
 import java.net.URL;
+import java.awt.*;
+import com.luoboduner.moo.info.App;
 
 /**
  * Main Frame
@@ -33,7 +35,13 @@ public class MainFrame extends JFrame {
         TopMenuBar topMenuBar = TopMenuBar.getInstance();
         topMenuBar.init();
         setJMenuBar(topMenuBar);
-        ComponentUtil.setPreferSizeAndLocateToCenter(this, 0.6, 0.8);
+        ComponentUtil.setPreferSizeAndLocateToCenter(this, 0.68, 0.78);
+        Rectangle available = GraphicsEnvironment.getLocalGraphicsEnvironment().getMaximumWindowBounds();
+        int w = Math.min(available.width, Math.max(640, saved("windowWidth",Math.min(1050,available.width))));
+        int h = Math.min(available.height, Math.max(420, saved("windowHeight",Math.min(720,available.height))));
+        setMinimumSize(new Dimension(Math.min(640,available.width),Math.min(420,available.height)));
+        setPreferredSize(new Dimension(w,h));
+        setBounds(available.x+(available.width-w)/2,available.y+(available.height-h)/2,w,h);
 
         if (SystemUtil.isMacOs() && SystemInfo.isMacFullWindowContentSupported) {
             this.getRootPane().putClientProperty("apple.awt.fullWindowContent", true);
@@ -45,4 +53,5 @@ public class MainFrame extends JFrame {
         FrameListener.addListeners();
     }
 
+    private static int saved(String key,int fallback) { try { return Integer.parseInt(App.config.getProps(key)); } catch (RuntimeException e) { return fallback; } }
 }

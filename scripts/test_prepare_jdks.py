@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import io
+from unittest.mock import patch
 import tempfile
 import unittest
 from pathlib import Path
@@ -7,6 +9,7 @@ from pathlib import Path
 from scripts.prepare_jdks import (
     TARGETS,
     format_size,
+    download_file,
     has_jmods,
     install_from_existing_java_home,
     install_jmods,
@@ -17,6 +20,29 @@ from scripts.prepare_jdks import (
 
 
 class PrepareJdksTests(unittest.TestCase):
+    def test_download_retries_short_body_and_only_promotes_complete_archive(self):
+        class Response(io.BytesIO):
+            def __init__(self, body):
+                super().__init__(body)
+                self.headers = {"Content-Length": "4"}
+        with tempfile.TemporaryDirectory() as tmp:
+            dest = Path(tmp) / "jdk.zip"
+            with patch("scripts.prepare_jdks.urllib.request.urlopen", side_effect=[Response(b"xx"),Response(b"good")]) as request, patch("scripts.prepare_jdks.time.sleep"):
+                download_file("https://example.invalid/jdk.zip", dest)
+            self.assertEqual(request.call_count, 2)
+            self.assertEqual(dest.read_bytes(), b"good")
+            self.assertFalse(dest.with_name(dest.name + ".partial").exists())
+
+    def test_failed_download_does_not_replace_existing_cache(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            dest = Path(tmp) / "jdk.zip"
+            dest.write_bytes(b"previous")
+            with patch("scripts.prepare_jdks.urllib.request.urlopen", side_effect=TimeoutError), patch("scripts.prepare_jdks.time.sleep"):
+                with self.assertRaises(TimeoutError):
+                    download_file("https://example.invalid/jdk.zip", dest)
+            self.assertEqual(dest.read_bytes(), b"previous")
+            self.assertFalse(dest.with_name(dest.name + ".partial").exists())
+
     def test_format_size_for_bytes(self) -> None:
         self.assertEqual(format_size(512), "512 B")
 

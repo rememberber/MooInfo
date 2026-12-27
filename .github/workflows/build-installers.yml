@@ -140,6 +140,8 @@ jobs:
             dist/mac-apple-silicon
           if-no-files-found: error
           retention-days: 14
+          # Native installers and restart archives are already compressed.
+          compression-level: 0
 
   package-windows-x64:
     needs: validate-release
@@ -200,6 +202,8 @@ jobs:
             dist/windows-x64
           if-no-files-found: error
           retention-days: 14
+          # Native installers and restart archives are already compressed.
+          compression-level: 0
 
   package-linux-x64:
     needs: validate-release
@@ -259,6 +263,8 @@ jobs:
             dist/linux-x64
           if-no-files-found: error
           retention-days: 14
+          # Native installers and restart archives are already compressed.
+          compression-level: 0
 
   package-mac-intel:
     needs: validate-release
@@ -318,6 +324,8 @@ jobs:
             dist/mac-intel
           if-no-files-found: error
           retention-days: 14
+          # Native installers and restart archives are already compressed.
+          compression-level: 0
 
   release:
     name: Publish GitHub Release

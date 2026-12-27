@@ -2,6 +2,7 @@ package com.luoboduner.moo.info.ui.component;
 
 import com.formdev.flatlaf.extras.FlatSVGIcon;
 import com.luoboduner.moo.info.util.UpdateDownloadManager;
+import static com.luoboduner.moo.info.util.I18n.text;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.lang3.StringUtils;
 
@@ -98,9 +99,9 @@ public class UpdateInstallPromptPanel extends JPanel {
 
     private void applyLabels() {
         titleLabel.setText(switch (UpdateDownloadManager.getInstance().getStatus()) {
-            case INSTALLING -> "Preparing restart...";
-            case MANUAL, ERROR -> "Open official release";
-            default -> "Restart and update";
+            case INSTALLING -> text("Preparing restart...","准备重启…");
+            case MANUAL, ERROR -> text("Open official release","打开官方发行页");
+            default -> text("Restart and update","重启并更新");
         });
         String version = UpdateDownloadManager.getInstance().getVersion();
         if (version != null) {

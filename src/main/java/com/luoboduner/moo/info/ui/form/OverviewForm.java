@@ -1,21 +1,20 @@
 package com.luoboduner.moo.info.ui.form;
 
 import cn.hutool.core.io.unit.DataSizeUtil;
-import cn.hutool.log.Log;
-import cn.hutool.log.LogFactory;
-import com.formdev.flatlaf.extras.FlatSVGIcon;
-import com.google.common.collect.Maps;
 import com.intellij.uiDesigner.core.GridConstraints;
 import com.intellij.uiDesigner.core.GridLayoutManager;
 import com.intellij.uiDesigner.core.Spacer;
 import com.luoboduner.moo.info.App;
 import com.luoboduner.moo.info.ui.Style;
 import com.luoboduner.moo.info.util.ScrollUtil;
+import com.luoboduner.moo.info.util.EdtUtil;
+import com.luoboduner.moo.info.util.HardwarePresentation;
+import com.luoboduner.moo.info.util.I18n;
+import com.luoboduner.moo.info.util.SamplingService;
 import lombok.Getter;
 import org.apache.commons.lang3.StringUtils;
 import oshi.hardware.*;
 import oshi.software.os.OperatingSystem;
-import oshi.util.EdidUtil;
 import oshi.util.FormatUtil;
 
 import javax.swing.*;
@@ -25,7 +24,7 @@ import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Map;
+import java.util.function.Supplier;
 
 /**
  * OverviewForm
@@ -35,7 +34,10 @@ import java.util.Map;
  */
 @Getter
 public class OverviewForm {
-    private static final Log logger = LogFactory.get();
+    private static volatile boolean overviewReady;
+    private boolean uiInitialized;
+
+    public static boolean isOverviewReady() { return overviewReady; }
 
     private static OverviewForm overviewForm;
     private JPanel mainPanel;
@@ -69,14 +71,18 @@ public class OverviewForm {
     }
 
     public static void init() {
-        overviewForm = getInstance();
-
-        initUi();
-        initInfo();
+        EdtUtil.runAndWait(OverviewForm::initUi);
+        SamplingService.register("overview", 0, OverviewForm::initInfo);
     }
 
     private static void initUi() {
         OverviewForm overviewForm = getInstance();
+        if (overviewForm.uiInitialized) return;
+        overviewForm.uiInitialized = true;
+        for (JLabel label : overviewForm.infoLabels()) {
+            label.putClientProperty("html.disable", true);
+            label.setText(I18n.text("Reading…", "读取中…"));
+        }
 
         Style.emphaticIndicatorFont(overviewForm.getDeviceNameLabel());
         Style.emphaticIndicatorFont(overviewForm.getOsNameLabel());
@@ -91,45 +97,65 @@ public class OverviewForm {
         Style.emphaticLabelFont(overviewForm.getPowerSourceLabel());
         Style.emphaticLabelFont(overviewForm.getFirmwareLabel());
 
-        overviewForm.getCpuLabel().setIcon(new FlatSVGIcon("icons/cpu.svg", 20, 20));
-        overviewForm.getMemoryLabel().setIcon(new FlatSVGIcon("icons/memory.svg", 20, 20));
-        overviewForm.getGraphicsCardLabel().setIcon(new FlatSVGIcon("icons/graphicsCard.svg", 20, 20));
-        overviewForm.getBaseBoardLabel().setIcon(new FlatSVGIcon("icons/chip.svg", 20, 20));
-        overviewForm.getDiskStorageLabel().setIcon(new FlatSVGIcon("icons/storage.svg", 20, 20));
-        overviewForm.getDisplayLabel().setIcon(new FlatSVGIcon("icons/display.svg", 20, 20));
-        overviewForm.getSoundCardLabel().setIcon(new FlatSVGIcon("icons/sound.svg", 20, 20));
-        overviewForm.getPowerSourceLabel().setIcon(new FlatSVGIcon("icons/battery.svg", 20, 20));
-        overviewForm.getFirmwareLabel().setIcon(new FlatSVGIcon("icons/firmware.svg", 20, 20));
+        overviewForm.getCpuLabel().setIcon(SidebarIconPalette.pageIcon("icons/cpu.svg", 20));
+        overviewForm.getMemoryLabel().setIcon(SidebarIconPalette.pageIcon("icons/memory.svg", 20));
+        overviewForm.getGraphicsCardLabel().setIcon(SidebarIconPalette.pageIcon("icons/graphicsCard.svg", 20));
+        overviewForm.getBaseBoardLabel().setIcon(SidebarIconPalette.pageIcon("icons/chip.svg", 20));
+        overviewForm.getDiskStorageLabel().setIcon(SidebarIconPalette.pageIcon("icons/storage.svg", 20));
+        overviewForm.getDisplayLabel().setIcon(SidebarIconPalette.pageIcon("icons/display.svg", 20));
+        overviewForm.getSoundCardLabel().setIcon(SidebarIconPalette.pageIcon("icons/sound.svg", 20));
+        overviewForm.getPowerSourceLabel().setIcon(SidebarIconPalette.pageIcon("icons/battery.svg", 20));
+        overviewForm.getFirmwareLabel().setIcon(SidebarIconPalette.pageIcon("icons/firmware.svg", 20));
 
         ScrollUtil.smoothPane(overviewForm.getScrollPane());
     }
 
+    private JLabel[] infoLabels() {
+        return new JLabel[] {deviceNameLabel, osNameLabel, cpuInfo, memoryInfo, graphicsCardInfo,
+                baseBoardInfoLabel, diskStorageInfoLabel, displayInfoLabel, soundCardInfoLabel,
+                powerSourceInfoLabel, firmwareInfoLabel};
+    }
+
     private static void initInfo() {
-        OverviewForm overviewForm = getInstance();
-
-        HardwareAbstractionLayer hardware = App.si.getHardware();
-
-        ComputerSystem computerSystem = hardware.getComputerSystem();
-        StringBuilder deviceNameBuilder = new StringBuilder();
-        deviceNameBuilder.append(computerSystem.getManufacturer());
-        if (!"unknown".equalsIgnoreCase(computerSystem.getModel())) {
-            deviceNameBuilder.append(" ").append(computerSystem.getModel());
+        try {
+            HardwareAbstractionLayer hardware = App.si.getHardware();
+            ComputerSystem computerSystem = hardware.getComputerSystem();
+            String device = HardwarePresentation.text(computerSystem.getManufacturer());
+            if (HardwarePresentation.present(computerSystem.getModel())) device += " " + HardwarePresentation.text(computerSystem.getModel());
+            OperatingSystem operatingSystem = App.si.getOperatingSystem();
+            String[] values = {
+                    device, HardwarePresentation.text(operatingSystem),
+                    safe(() -> hardware.getProcessor().getProcessorIdentifier().getName()),
+                    safe(() -> getMemoryInfo(hardware.getMemory())),
+                    safe(() -> getGraphicsCardInfo(hardware)),
+                    safe(() -> getBaseBoardInfo(computerSystem.getBaseboard())),
+                    safe(() -> getDiskStorageInfo(hardware)),
+                    safe(() -> getDisplayInfo(hardware)),
+                    safe(() -> getSoundCardInfo(hardware)),
+                    safe(() -> getPowerSourceInfo(hardware)),
+                    safe(() -> getFirmware(hardware))
+            };
+            SamplingService.publish("overview", () -> {
+                JLabel[] labels = getInstance().infoLabels();
+                for (int i = 0; i < labels.length; i++) {
+                    labels[i].setText(values[i]);
+                    // Do not let driver-provided names trigger Swing HTML.
+                    labels[i].setToolTipText(HardwarePresentation.html(values[i]));
+                }
+                overviewReady = true;
+            });
+        } catch (RuntimeException | LinkageError e) {
+            SamplingService.publish("overview", () -> {
+                for (JLabel label : getInstance().infoLabels())
+                    if (!overviewReady) label.setText(I18n.text("Unable to read system information", "无法读取系统信息"));
+            });
+            throw e;
         }
-        overviewForm.getDeviceNameLabel().setText(deviceNameBuilder.toString());
+    }
 
-        OperatingSystem operatingSystem = App.si.getOperatingSystem();
-        overviewForm.getOsNameLabel().setText(operatingSystem.toString());
-
-        overviewForm.getCpuInfo().setText(hardware.getProcessor().getProcessorIdentifier().getName());
-        overviewForm.getMemoryInfo().setText(getMemoryInfo(hardware.getMemory()));
-        overviewForm.getGraphicsCardInfo().setText(getGraphicsCardInfo(hardware));
-        overviewForm.getBaseBoardInfoLabel().setText(getBaseBoardInfo(hardware.getComputerSystem().getBaseboard()));
-        overviewForm.getDiskStorageInfoLabel().setText(getDiskStorageInfo(hardware));
-        overviewForm.getDisplayInfoLabel().setText(getDisplayInfo(hardware));
-        overviewForm.getSoundCardInfoLabel().setText(getSoundCardInfo(hardware));
-        overviewForm.getPowerSourceInfoLabel().setText(getPowerSourceInfo(hardware));
-        overviewForm.getFirmwareInfoLabel().setText(getFirmware(hardware));
-
+    private static String safe(Supplier<String> load) {
+        try { return HardwarePresentation.text(load.get()); }
+        catch (RuntimeException | LinkageError ignored) { return HardwarePresentation.unavailable(); }
     }
 
     /**
@@ -139,26 +165,20 @@ public class OverviewForm {
      * @return
      */
     private static String getMemoryInfo(GlobalMemory memory) {
-        StringBuilder memoryInfoBuilder = new StringBuilder();
-
-        long totalCapacity = 0;
+        long total = memory.getTotal();
         List<String> detailList = new ArrayList<>();
-
-        List<PhysicalMemory> physicalMemories = memory.getPhysicalMemory();
-        StringBuilder detailBuilder;
-        for (PhysicalMemory physicalMemory : physicalMemories) {
-            detailBuilder = new StringBuilder();
-            totalCapacity += physicalMemory.getCapacity();
-            detailBuilder.append(physicalMemory.getManufacturer());
-            detailBuilder.append(" ").append(physicalMemory.getMemoryType());
-            detailBuilder.append(" ").append(new BigDecimal(physicalMemory.getClockSpeed()).divide(new BigDecimal(1000000), 0, RoundingMode.HALF_UP)).append("MHz");
-            detailBuilder.append(" ").append(DataSizeUtil.format(physicalMemory.getCapacity()));
+        for (PhysicalMemory physicalMemory : memory.getPhysicalMemory()) {
+            StringBuilder detailBuilder = new StringBuilder();
+            detailBuilder.append(HardwarePresentation.text(physicalMemory.getManufacturer()));
+            if (HardwarePresentation.present(physicalMemory.getMemoryType()))
+                detailBuilder.append(" ").append(HardwarePresentation.text(physicalMemory.getMemoryType()));
+            if (physicalMemory.getClockSpeed() > 0)
+                detailBuilder.append(" ").append(new BigDecimal(physicalMemory.getClockSpeed()).divide(new BigDecimal(1000000), 0, RoundingMode.HALF_UP)).append("MHz");
+            if (physicalMemory.getCapacity() > 0) detailBuilder.append(" ").append(DataSizeUtil.format(physicalMemory.getCapacity()));
             detailList.add(detailBuilder.toString());
         }
-        memoryInfoBuilder.append(DataSizeUtil.format(totalCapacity));
-        memoryInfoBuilder.append(" (").append(StringUtils.join(detailList, " + ")).append(")");
-
-        return memoryInfoBuilder.toString();
+        String summary = total > 0 ? DataSizeUtil.format(total) : HardwarePresentation.unavailable();
+        return detailList.isEmpty() ? summary : summary + " (" + StringUtils.join(detailList, " + ") + ")";
     }
 
     /**
@@ -173,8 +193,8 @@ public class OverviewForm {
         List<GraphicsCard> graphicsCards = hardware.getGraphicsCards();
         for (GraphicsCard graphicsCard : graphicsCards) {
             detailBuilder = new StringBuilder();
-            detailBuilder.append(graphicsCard.getName());
-            detailBuilder.append(" ").append(DataSizeUtil.format(graphicsCard.getVRam()));
+            detailBuilder.append(HardwarePresentation.text(graphicsCard.getName()));
+            if (graphicsCard.getVRam() > 0) detailBuilder.append(" ").append(DataSizeUtil.format(graphicsCard.getVRam()));
 
             detailList.add(detailBuilder.toString());
         }
@@ -223,47 +243,8 @@ public class OverviewForm {
      * @return
      */
     private static String getDisplayInfo(HardwareAbstractionLayer hardware) {
-        List<String> detailList = new ArrayList<>();
-        StringBuilder detailBuilder;
-
-        List<Display> displays = hardware.getDisplays();
-        for (Display display : displays) {
-            detailBuilder = new StringBuilder();
-            byte[] edid = display.getEdid();
-            byte[][] desc = EdidUtil.getDescriptors(edid);
-            Map<String, String> infoMap = Maps.newHashMap();
-            for (byte[] b : desc) {
-                int descriptorType = EdidUtil.getDescriptorType(b);
-                if (descriptorType == 0xff || descriptorType == 0xfe || descriptorType == 0xfd || descriptorType == 0xfb || descriptorType == 0xfa) {
-                } else if (descriptorType == 0xfc) {
-                    infoMap.put("name", EdidUtil.getDescriptorText(b));
-                } else {
-                    if (EdidUtil.getDescriptorType(b) > 0x0f || EdidUtil.getDescriptorType(b) < 0x00) {
-                        infoMap.put("size", EdidUtil.getTimingDescriptor(b));
-                    }
-                }
-            }
-
-            String name = infoMap.get("name");
-            String size = infoMap.get("size");
-            if (StringUtils.isNotBlank(name)) {
-                detailBuilder.append(name);
-            }
-            if (StringUtils.isNotBlank(size)) {
-                if (detailBuilder.length() > 0) {
-                    detailBuilder.append(" ");
-                }
-                detailBuilder.append(size);
-            }
-            if (detailBuilder.length() == 0) {
-                detailBuilder.append("Unknown Display");
-            }
-
-            detailList.add(detailBuilder.toString());
-
-        }
-
-        return StringUtils.join(detailList, " + ");
+        return StringUtils.join(hardware.getDisplays().stream()
+                .map(display -> HardwarePresentation.displaySnapshot(display).summary()).toList(), " + ");
     }
 
     /**
@@ -291,24 +272,18 @@ public class OverviewForm {
      * @return
      */
     private static String getPowerSourceInfo(HardwareAbstractionLayer hardware) {
-        List<String> detailList = new ArrayList<>();
-        StringBuilder detailBuilder;
-        List<PowerSource> powerSources = hardware.getPowerSources();
-        for (PowerSource powerSource : powerSources) {
-            detailBuilder = new StringBuilder();
-            detailBuilder.append(powerSource.getName());
-            detailBuilder.append(" ").append(powerSource.getManufacturer());
-            detailBuilder.append(" ").append(powerSource.getDeviceName());
-            if (!"unknown".equals(powerSource.getChemistry())) {
-                detailBuilder.append(" ").append(powerSource.getChemistry());
-            }
-            detailBuilder.append(" ").append(powerSource.getMaxCapacity()).append("/").append(powerSource.getDesignCapacity());
-            detailBuilder.append("(").append(powerSource.getCapacityUnits()).append(")");
-
-            detailList.add(detailBuilder.toString());
+        List<PowerSource> sources = hardware.getPowerSources();
+        if (sources.isEmpty()) return I18n.text("No battery detected", "未检测到电池");
+        List<String> descriptions = new ArrayList<>();
+        for (PowerSource source : sources) {
+            String description = HardwarePresentation.text(source.getName());
+            if (HardwarePresentation.present(source.getManufacturer()))
+                description += " " + HardwarePresentation.text(source.getManufacturer());
+            String max = HardwarePresentation.capacity(source.getMaxCapacity(), source.getCapacityUnits(), false);
+            if (!max.equals(HardwarePresentation.unavailable())) description += " " + max;
+            descriptions.add(description);
         }
-
-        return StringUtils.join(detailList, " + ");
+        return String.join(" + ", descriptions);
     }
 
     /**

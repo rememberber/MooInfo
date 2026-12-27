@@ -3,13 +3,32 @@
 
 Visual implementation of OSHI, to view information about the system and hardware.
 
-Such as OS, processes, memory, CPU, disks, devices, sensors, etc.
+MooInfo Classic is a lightweight, read-only local system information and monitoring tool built with Java, OSHI, Swing and FlatLaf. It does not run a background service, upload hardware data, clean disks, or terminate processes.
+
+### New in 1.2.0
+
+- **Classic Overview + Dashboard**: retain the original overview, navigate 11 grouped views with a compact collapsible sidebar, and see live CPU, memory, storage, network and top-process readings.
+- **Accurate, lightweight monitoring**: only the visible page samples; pause, manual refresh and minimized-window suspension are available. Counter resets, device changes and unsupported values are handled explicitly. Dashboard trends are in memory only.
+- **Hardware and diagnostics**: CPU/core classes where reliably supported, memory and swap, physical disks / APFS shared containers / volumes, interface traffic and local proxy indicators, searchable/sortable processes, USB tree, and battery status (desktop systems show an empty state). Hardware and platform limitations are labelled unavailable rather than guessed.
+- **Privacy by default**: environment values and sensitive identifiers are concealed; the diagnostic report previews an allowlisted, redacted snapshot and supports copying or explicit local saving as Markdown, JSON or CSV.
+- **Appearance**: English and simplified Chinese (Settings → Language; restart to apply), light/dark themes, compact layouts, remembered window size, Cmd/Ctrl+1–9 navigation, Cmd/Ctrl+R refresh, Cmd/Ctrl+B sidebar, Cmd/Ctrl+Shift+P pause.
+- **Secure updating**: the signed restart update flow and rollback remain unchanged; package checks and native UI regression cover Linux (Xvfb), macOS and Windows in CI.
+
+The latest stable release is available on the [Releases page](https://github.com/rememberber/MooInfo/releases). Platform-specific hardware capabilities depend on OSHI and OS permissions; no elevated access is required.
 ## Supported platforms
 ![Windows](https://img.shields.io/badge/Windows-0078D6?style=for-the-badge&logo=windows&logoColor=A8E4A0)
 ![Linux](https://img.shields.io/badge/Linux-FCC624?style=for-the-badge&logo=linux&logoColor=black)
 ![macOS](https://img.shields.io/badge/mac%20os-000000?style=for-the-badge&logo=macos&logoColor=black)
 
 ## Screenshot
+
+MooInfo 1.2.0 dashboard (synthetic demo data, not a real machine or user profile):
+
+![Dashboard dark](screenshot/dashboard_1.2.0_dark_demo.png)
+![Dashboard light, simplified Chinese](screenshot/dashboard_1.2.0_light_zh_demo.png)
+
+Classic screenshots from previous versions are retained below for reference.
+
 ![Overview](screenshot/overview_mac.png)
 ![CPU](screenshot/cpu_mac.png)
 ![Memory](screenshot/memory_mac.png)
@@ -38,7 +57,8 @@ More themes:
 
 ## Development considerations
 Build with **JDK 25** and Maven; set IntelliJ IDEA's Project SDK and language level to **25**.
-Run `mvn clean test` to compile and test the project.
+Run `mvn clean test` to compile and test the project. Run `python3 scripts/native_ui_smoke.py` on a native display (or Xvfb on Linux) for isolated real Swing light/dark regression; it uses disposable profiles, disables updates, and checks all 11 pages without modifying installed apps.
+
 
 Installer builds bundle Temurin 25, prepared by `scripts/prepare_jdks.py`.
 Temurin 25 no longer ships `jmods` inside the JDK archive, so the script also downloads the matching jmods package. JavaPackager needs that directory to build the bundled runtime.

@@ -131,12 +131,9 @@ public class Init {
                     FlatDarculaLaf.setup();
             }
 
-            if (UIUtil.isDarkLaf()) {
-//                FlatSVGIcon.ColorFilter.getInstance().setMapper(color -> color.brighter().brighter());
-            } else {
-                FlatSVGIcon.ColorFilter.getInstance().setMapper(color -> color.darker().darker());
-//                SwingUtilities.windowForComponent(App.mainFrame).repaint();
-            }
+            // Functional glyphs now provide their own theme-aware palette.
+            // Do not globally darken SVGs, which also changes brand artwork.
+            FlatSVGIcon.ColorFilter.getInstance().setMapper(color -> color);
 
             if (App.config.isUnifiedBackground()) {
                 UIManager.put("TitlePane.unifiedBackground", true);
@@ -155,19 +152,7 @@ public class Init {
      * init all tab
      */
     public static void initAllTab() {
-        // Form UI must be touched on the EDT; schedule each init asynchronously so
-        // one slow tab does not block others from being queued.
-        // Overview was initialized before recording update readiness.
-        scheduleFormInit(DetailForm::init);
-        scheduleFormInit(MemoryForm::init);
-        scheduleFormInit(CpuForm::init);
-        scheduleFormInit(NetworkForm::init);
-        scheduleFormInit(UsbForm::init);
-        scheduleFormInit(VariablesForm::init);
-        scheduleFormInit(ProcessesForm::init);
-        scheduleFormInit(DiskForm::init);
-        scheduleFormInit(PowerSourceForm::init);
-
+        // MainWindow lazily initializes selected pages.
         ScheduledThreadPoolExecutor cleanupExecutor = new ScheduledThreadPoolExecutor(1, r -> {
             Thread thread = new Thread(r, "mooinfo-update-cleanup");
             thread.setDaemon(true);
@@ -177,15 +162,12 @@ public class Init {
                 com.luoboduner.moo.info.util.UpdateDownloadManager.getInstance()::cleanupIfIdle,
                 24, 24, TimeUnit.HOURS);
 
-        // Check for updates shortly after startup, then hourly (aligned with MooTool)
-        if (App.config.isAutoCheckUpdate()) {
-            ScheduledThreadPoolExecutor threadPoolExecutor = new ScheduledThreadPoolExecutor(1);
-            threadPoolExecutor.scheduleAtFixedRate(() -> UpgradeUtil.checkUpdate(true), 3, 3600, TimeUnit.SECONDS);
-        }
-    }
-
-    private static void scheduleFormInit(Runnable init) {
-        ThreadUtil.execute(() -> EdtUtil.run(init));
+        ScheduledThreadPoolExecutor updates = new ScheduledThreadPoolExecutor(1,r->{
+            Thread t=new Thread(r,"mooinfo-update-check");t.setDaemon(true);return t;
+        });
+        updates.scheduleWithFixedDelay(()->{
+            if (App.config.isAutoCheckUpdate()) UpgradeUtil.checkUpdate(true);
+        },3,3600,TimeUnit.SECONDS);
     }
 
     public static void showMainFrame() {
@@ -201,6 +183,7 @@ public class Init {
     }
 
     public static void shutdown() {
+        com.luoboduner.moo.info.util.SamplingService.shutdown();
         App.mainFrame.dispose();
         System.exit(0);
     }

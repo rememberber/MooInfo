@@ -1,9 +1,6 @@
 package com.luoboduner.moo.info.ui.form;
 
 import cn.hutool.core.io.unit.DataSizeUtil;
-import cn.hutool.log.Log;
-import cn.hutool.log.LogFactory;
-import com.formdev.flatlaf.extras.FlatSVGIcon;
 import com.intellij.uiDesigner.core.GridConstraints;
 import com.intellij.uiDesigner.core.GridLayoutManager;
 import com.intellij.uiDesigner.core.Spacer;
@@ -11,16 +8,19 @@ import com.luoboduner.moo.info.App;
 import com.luoboduner.moo.info.ui.Style;
 import com.luoboduner.moo.info.util.DateTimeUtil;
 import com.luoboduner.moo.info.util.ScrollUtil;
+import com.luoboduner.moo.info.util.EdtUtil;
+import com.luoboduner.moo.info.util.HardwarePresentation;
+import com.luoboduner.moo.info.util.I18n;
+import com.luoboduner.moo.info.util.SamplingService;
 import lombok.Getter;
 import org.apache.commons.lang3.time.DateFormatUtils;
 import oshi.hardware.*;
-import oshi.software.os.NetworkParams;
 import oshi.software.os.OperatingSystem;
 
 import javax.swing.*;
 import javax.swing.border.TitledBorder;
 import java.awt.*;
-import java.util.Arrays;
+import java.util.function.Supplier;
 import java.util.List;
 
 /**
@@ -56,7 +56,7 @@ public class DetailForm {
     private JLabel powerSourceLabel;
     private JScrollPane scrollPane;
 
-    private static final Log logger = LogFactory.get();
+    private boolean uiInitialized;
 
     private static DetailForm detailForm;
 
@@ -68,14 +68,14 @@ public class DetailForm {
     }
 
     public static void init() {
-        detailForm = getInstance();
-
-        initUi();
-        initInfo();
+        EdtUtil.runAndWait(DetailForm::initUi);
+        SamplingService.register("detail", 0, DetailForm::initInfo);
     }
 
     private static void initUi() {
         DetailForm detailForm = getInstance();
+        if (detailForm.uiInitialized) return;
+        detailForm.uiInitialized = true;
 
         ScrollUtil.smoothPane(detailForm.scrollPane);
 
@@ -91,205 +91,241 @@ public class DetailForm {
         Style.emphaticTitleFont(detailForm.getNetworkLabel());
         Style.emphaticTitleFont(detailForm.getPowerSourceLabel());
 
-        detailForm.getOsLabel().setIcon(new FlatSVGIcon("icons/system.svg"));
-        detailForm.getComputerLabel().setIcon(new FlatSVGIcon("icons/firmware.svg"));
-        detailForm.getCpuLabel().setIcon(new FlatSVGIcon("icons/cpu.svg"));
-        detailForm.getMemoryLabel().setIcon(new FlatSVGIcon("icons/memory.svg"));
-        detailForm.getGraphicsCardLabel().setIcon(new FlatSVGIcon("icons/graphicsCard.svg"));
-        detailForm.getBaseBoardLabel().setIcon(new FlatSVGIcon("icons/chip.svg"));
-        detailForm.getStorageLabel().setIcon(new FlatSVGIcon("icons/storage.svg"));
-        detailForm.getDisplayLabel().setIcon(new FlatSVGIcon("icons/display.svg"));
-        detailForm.getSoundCardLabel().setIcon(new FlatSVGIcon("icons/sound.svg"));
-        detailForm.getNetworkLabel().setIcon(new FlatSVGIcon("icons/network.svg"));
-        detailForm.getPowerSourceLabel().setIcon(new FlatSVGIcon("icons/battery.svg"));
+        detailForm.getOsLabel().setIcon(SidebarIconPalette.pageIcon("icons/system.svg", 22));
+        detailForm.getComputerLabel().setIcon(SidebarIconPalette.pageIcon("icons/firmware.svg", 22));
+        detailForm.getCpuLabel().setIcon(SidebarIconPalette.pageIcon("icons/cpu.svg", 22));
+        detailForm.getMemoryLabel().setIcon(SidebarIconPalette.pageIcon("icons/memory.svg", 22));
+        detailForm.getGraphicsCardLabel().setIcon(SidebarIconPalette.pageIcon("icons/graphicsCard.svg", 22));
+        detailForm.getBaseBoardLabel().setIcon(SidebarIconPalette.pageIcon("icons/chip.svg", 22));
+        detailForm.getStorageLabel().setIcon(SidebarIconPalette.pageIcon("icons/storage.svg", 22));
+        detailForm.getDisplayLabel().setIcon(SidebarIconPalette.pageIcon("icons/display.svg", 22));
+        detailForm.getSoundCardLabel().setIcon(SidebarIconPalette.pageIcon("icons/sound.svg", 22));
+        detailForm.getNetworkLabel().setIcon(SidebarIconPalette.pageIcon("icons/network.svg", 22));
+        detailForm.getPowerSourceLabel().setIcon(SidebarIconPalette.pageIcon("icons/battery.svg", 22));
 
-        String contentType = "text/html; charset=utf-8";
-        detailForm.getOsTextPane().setContentType(contentType);
-        detailForm.getComputerTextPane().setContentType(contentType);
-        detailForm.getBaseBoardTextPane().setContentType(contentType);
-        detailForm.getCpuTextPane().setContentType(contentType);
-        detailForm.getMemoryTextPane().setContentType(contentType);
-        detailForm.getStorageTextPane().setContentType(contentType);
-        detailForm.getGraphicsCardTextPane().setContentType(contentType);
-        detailForm.getDisplayTextPane().setContentType(contentType);
-        detailForm.getSoundCardTextPane().setContentType(contentType);
-        detailForm.getNetworkTextPane().setContentType(contentType);
-        detailForm.getPowerSourceTextPane().setContentType(contentType);
+        for (JTextPane pane : detailForm.infoPanes()) {
+            pane.putClientProperty(JEditorPane.HONOR_DISPLAY_PROPERTIES, true);
+            pane.setContentType("text/html; charset=utf-8");
+            pane.setEditable(false);
+            ScrollUtil.setTextAtTop(pane, HardwarePresentation.html(I18n.text("Reading…", "读取中…")));
+        }
+        detailForm.osLabel.setText(I18n.text("Operating System", "操作系统"));
+        detailForm.computerLabel.setText(I18n.text("Computer", "计算机"));
+        detailForm.baseBoardLabel.setText(I18n.text("Baseboard", "主板"));
+        detailForm.cpuLabel.setText("CPU");
+        detailForm.memoryLabel.setText(I18n.text("Memory", "内存"));
+        detailForm.storageLabel.setText(I18n.text("Storage", "存储"));
+        detailForm.graphicsCardLabel.setText(I18n.text("Graphics Card", "显卡"));
+        detailForm.displayLabel.setText(I18n.text("Display", "显示器"));
+        detailForm.soundCardLabel.setText(I18n.text("Sound Card", "声卡"));
+        detailForm.networkLabel.setText(I18n.text("Network", "网络"));
+        detailForm.powerSourceLabel.setText(I18n.text("Power Source", "电源"));
+    }
+
+    private JTextPane[] infoPanes() {
+        return new JTextPane[] {osTextPane, computerTextPane, baseBoardTextPane, cpuTextPane, memoryTextPane,
+                storageTextPane, graphicsCardTextPane, displayTextPane, soundCardTextPane, networkTextPane, powerSourceTextPane};
+    }
+
+    private static String safe(Supplier<String> sample) {
+        try {
+            String value = sample.get();
+            return value == null || value.isBlank() ? HardwarePresentation.html(HardwarePresentation.unavailable()) : value;
+        } catch (RuntimeException | LinkageError ignored) {
+            return HardwarePresentation.html(I18n.text("Could not read this category", "无法读取此类信息"));
+        }
     }
 
     private static void initInfo() {
-        DetailForm detailForm = getInstance();
+        // All data collection, including slow OSHI firmware/drive/network queries,
+        // happens on the shared worker. Only immutable escaped strings reach Swing.
+        String[] html = {
+                safe(DetailForm::getOsInfo), safe(DetailForm::getComputerInfo), safe(DetailForm::getBaseBoardInfo),
+                safe(DetailForm::getCpuInfo), safe(DetailForm::getMemoryInfo), safe(DetailForm::getStorageInfo),
+                safe(DetailForm::getGraphicsCardsInfo), safe(DetailForm::getDisplayInfo), safe(DetailForm::getSoundCardsInfo),
+                safe(DetailForm::getNetworkInfo), safe(() -> PowerSourceForm.getPowerInfoText(App.si.getHardware().getPowerSources()))
+        };
+        SamplingService.publish("detail", () -> {
+            DetailForm detail = getInstance();
+            JTextPane[] panes = detail.infoPanes();
+            for (int i = 0; i < panes.length; i++) ScrollUtil.setTextAtTop(panes[i], html[i]);
+            ScrollUtil.scrollToTop(detail.scrollPane);
+        });
+    }
 
-        HardwareAbstractionLayer hardware = App.si.getHardware();
-
-        ScrollUtil.setTextAtTop(detailForm.getOsTextPane(), getOsInfo());
-        ScrollUtil.setTextAtTop(detailForm.getComputerTextPane(), getComputerInfo());
-        ScrollUtil.setTextAtTop(detailForm.getBaseBoardTextPane(), getBaseBoardInfo());
-        ScrollUtil.setTextAtTop(detailForm.getCpuTextPane(), CpuForm.getCpuInfo());
-        ScrollUtil.setTextAtTop(detailForm.getMemoryTextPane(), MemoryForm.getMemoryInfo());
-        ScrollUtil.setTextAtTop(detailForm.getStorageTextPane(), getStorageInfo());
-        ScrollUtil.setTextAtTop(detailForm.getGraphicsCardTextPane(), getGraphicsCardsInfo());
-        ScrollUtil.setTextAtTop(detailForm.getDisplayTextPane(), getDisplayInfo());
-        ScrollUtil.setTextAtTop(detailForm.getSoundCardTextPane(), getSoundCardsInfo());
-        ScrollUtil.setTextAtTop(detailForm.getNetworkTextPane(), getNetworkInfo());
-        ScrollUtil.setTextAtTop(detailForm.getPowerSourceTextPane(), PowerSourceForm.getPowerInfoText(hardware.getPowerSources()));
-        ScrollUtil.scrollToTop(detailForm.getScrollPane());
+    private static void f(StringBuilder builder, String en, String zh, Object value) {
+        HardwarePresentation.field(builder, I18n.text(en, zh), value);
+    }
+    private static String bytes(long count) {
+        return count > 0 ? DataSizeUtil.format(count) : HardwarePresentation.unavailable();
+    }
+    private static String count(long count) {
+        return count > 0 ? Long.toString(count) : HardwarePresentation.unavailable();
     }
 
     private static String getOsInfo() {
-        StringBuilder builder = new StringBuilder();
-        OperatingSystem operatingSystem = App.si.getOperatingSystem();
-
-        builder.append("<b>Manufacturer: </b>").append(operatingSystem.getManufacturer());
-        builder.append("<br/><b>Family: </b>").append(operatingSystem.getFamily());
-        builder.append("<br/><b>Version: </b>").append(operatingSystem.getVersionInfo());
-        builder.append("<br/><b>Bitness: </b>").append(operatingSystem.getBitness());
-        builder.append("<br/>");
-        builder.append("<br/><b>Max File Descriptors: </b>").append(operatingSystem.getFileSystem().getMaxFileDescriptors());
-        builder.append("<br/><b>Open File Descriptors: </b>").append(operatingSystem.getFileSystem().getOpenFileDescriptors());
-        builder.append("<br/><b>Thread Count: </b>").append(operatingSystem.getThreadCount());
-        builder.append("<br/><b>Process Count: </b>").append(operatingSystem.getProcessCount());
-        builder.append("<br/><b>System Boot Time: </b>").append(DateFormatUtils.format(operatingSystem.getSystemBootTime() * 1000, "yyyy-MM-dd HH:mm:ss"));
-        builder.append("<br/><b>System Uptime: </b>").append(DateTimeUtil.toReadableTime(operatingSystem.getSystemUptime()));
-
-        return builder.toString();
+        StringBuilder b = new StringBuilder();
+        OperatingSystem os = App.si.getOperatingSystem();
+        f(b, "Manufacturer", "厂商", os.getManufacturer());
+        f(b, "Family", "系统类型", os.getFamily());
+        f(b, "Version", "版本", os.getVersionInfo());
+        f(b, "Bitness", "位数", count(os.getBitness()));
+        f(b, "Max file descriptors", "最大文件描述符", count(os.getFileSystem().getMaxFileDescriptors()));
+        f(b, "Open file descriptors", "已打开文件描述符", count(os.getFileSystem().getOpenFileDescriptors()));
+        f(b, "Thread count", "线程数", count(os.getThreadCount()));
+        f(b, "Process count", "进程数", count(os.getProcessCount()));
+        long bootTime = os.getSystemBootTime();
+        f(b, "System boot time", "系统启动时间", bootTime > 0 ? DateFormatUtils.format(bootTime * 1000, "yyyy-MM-dd HH:mm:ss") : HardwarePresentation.unavailable());
+        long uptime = os.getSystemUptime();
+        f(b, "Uptime", "运行时长", uptime >= 0 ? DateTimeUtil.toReadableTime(uptime) : HardwarePresentation.unavailable());
+        return b.toString();
     }
 
     private static String getComputerInfo() {
-        StringBuilder builder = new StringBuilder();
-        ComputerSystem computerSystem = App.si.getHardware().getComputerSystem();
-
-        builder.append("<b>Manufacturer: </b>").append(computerSystem.getManufacturer());
-        builder.append("<br/><b>Model: </b>").append(computerSystem.getModel());
-        builder.append("<br/><b>Serial Number: </b>").append(computerSystem.getSerialNumber());
-        builder.append("<br/><b>Hardware UUID: </b>").append(computerSystem.getHardwareUUID());
-        builder.append("<br/>");
-        builder.append("<br/><b>Firmware Manufacturer: </b>").append(computerSystem.getFirmware().getManufacturer());
-        builder.append("<br/><b>Firmware Name: </b>").append(computerSystem.getFirmware().getName());
-        builder.append("<br/><b>Firmware Description: </b>").append(computerSystem.getFirmware().getDescription());
-        builder.append("<br/><b>Firmware Version: </b>").append(computerSystem.getFirmware().getVersion());
-        builder.append("<br/><b>Firmware Release Date: </b>").append(computerSystem.getFirmware().getReleaseDate());
-
-        return builder.toString();
+        StringBuilder b = new StringBuilder();
+        ComputerSystem computer = App.si.getHardware().getComputerSystem();
+        f(b, "Manufacturer", "厂商", computer.getManufacturer());
+        f(b, "Model", "型号", computer.getModel());
+        f(b, "Serial number", "序列号", HardwarePresentation.hidden());
+        f(b, "Hardware UUID", "硬件 UUID", HardwarePresentation.hidden());
+        Firmware firmware = computer.getFirmware();
+        f(b, "Firmware manufacturer", "固件厂商", firmware.getManufacturer());
+        f(b, "Firmware name", "固件名称", firmware.getName());
+        f(b, "Firmware description", "固件描述", firmware.getDescription());
+        f(b, "Firmware version", "固件版本", firmware.getVersion());
+        f(b, "Firmware release date", "固件发布日期", firmware.getReleaseDate());
+        return b.toString();
     }
 
     private static String getBaseBoardInfo() {
-        StringBuilder builder = new StringBuilder();
-        Baseboard baseboard = App.si.getHardware().getComputerSystem().getBaseboard();
+        StringBuilder b = new StringBuilder();
+        Baseboard board = App.si.getHardware().getComputerSystem().getBaseboard();
+        f(b, "Manufacturer", "厂商", board.getManufacturer());
+        f(b, "Model", "型号", board.getModel());
+        f(b, "Version", "版本", board.getVersion());
+        f(b, "Serial number", "序列号", HardwarePresentation.hidden());
+        return b.toString();
+    }
 
-        builder.append("<b>Manufacturer: </b>").append(baseboard.getManufacturer());
-        builder.append("<br/><b>Model: </b>").append(baseboard.getModel());
-        builder.append("<br/><b>Version: </b>").append(baseboard.getVersion());
-        builder.append("<br/><b>SerialNumber: </b>").append(baseboard.getSerialNumber());
+    private static String getCpuInfo() {
+        StringBuilder b = new StringBuilder();
+        CentralProcessor cpu = App.si.getHardware().getProcessor();
+        CentralProcessor.ProcessorIdentifier id = cpu.getProcessorIdentifier();
+        f(b, "Name", "名称", id.getName());
+        f(b, "Vendor", "厂商", id.getVendor());
+        f(b, "Microarchitecture", "微架构", id.getMicroarchitecture());
+        f(b, "Family", "系列", id.getFamily());
+        f(b, "Model", "型号", id.getModel());
+        f(b, "Processor ID", "处理器标识", HardwarePresentation.hidden());
+        f(b, "Physical packages", "物理封装数", count(cpu.getPhysicalPackageCount()));
+        f(b, "Physical cores", "物理核心数", count(cpu.getPhysicalProcessorCount()));
+        f(b, "Logical cores", "逻辑核心数", count(cpu.getLogicalProcessorCount()));
+        f(b, "Max frequency", "最高频率", HardwarePresentation.positiveMeasure(cpu.getMaxFreq() / 1_000_000_000d, "GHz"));
+        return b.toString();
+    }
 
-        return builder.toString();
+    private static String getMemoryInfo() {
+        StringBuilder b = new StringBuilder();
+        GlobalMemory memory = App.si.getHardware().getMemory();
+        f(b, "Total", "总容量", bytes(memory.getTotal()));
+        f(b, "Page size", "页大小", bytes(memory.getPageSize()));
+        List<PhysicalMemory> modules = memory.getPhysicalMemory();
+        if (modules.isEmpty()) f(b, "Module details", "内存条详情", HardwarePresentation.unavailable());
+        int i = 0;
+        for (PhysicalMemory module : modules) {
+            b.append("<br/>");
+            f(b, "Physical memory", "物理内存", "#" + ++i);
+            f(b, "Manufacturer", "厂商", module.getManufacturer());
+            f(b, "Type", "类型", module.getMemoryType());
+            f(b, "Capacity", "容量", bytes(module.getCapacity()));
+            f(b, "Clock speed", "时钟频率", HardwarePresentation.positiveMeasure(module.getClockSpeed() / 1_000_000d, "MHz"));
+        }
+        return b.toString();
     }
 
     private static String getStorageInfo() {
-        StringBuilder builder = new StringBuilder();
-        List<HWDiskStore> diskStores = App.si.getHardware().getDiskStores();
-        for (int i = 0; i < diskStores.size(); i++) {
-            HWDiskStore hwDiskStore = diskStores.get(i);
-
-            builder.append("<b>Disk Store: </b>#").append(i);
-            builder.append("<br/><b>Name: </b>").append(hwDiskStore.getName());
-            builder.append("<br/><b>Model: </b>").append(hwDiskStore.getModel());
-            builder.append("<br/><b>Serial: </b>").append(hwDiskStore.getSerial());
-            builder.append("<br/><b>Size: </b>").append(DataSizeUtil.format(hwDiskStore.getSize()));
-            builder.append("<br/><b>Partitions: </b>");
-            for (HWPartition partition : hwDiskStore.getPartitions()) {
-                builder.append("<br/>");
-                builder.append(partition.toString());
+        StringBuilder b = new StringBuilder();
+        int i = 0;
+        for (HWDiskStore disk : App.si.getHardware().getDiskStores()) {
+            if (!b.isEmpty()) b.append("<br/>");
+            f(b, "Disk", "磁盘", "#" + ++i);
+            f(b, "Model", "型号", disk.getModel());
+            f(b, "Serial number", "序列号", HardwarePresentation.hidden());
+            f(b, "Capacity", "容量", bytes(disk.getSize()));
+            int partitionNumber = 0;
+            for (HWPartition partition : disk.getPartitions()) {
+                f(b, "Partition", "分区", "#" + ++partitionNumber);
+                f(b, "Type", "类型", partition.getType());
+                f(b, "Capacity", "容量", bytes(partition.getSize()));
+                // Omit user volume names, mount paths and UUIDs.
             }
-
-            builder.append("<br/>");
-            builder.append("<br/>");
-
         }
-
-        return builder.toString();
+        return b.toString();
     }
 
     private static String getGraphicsCardsInfo() {
-        StringBuilder builder = new StringBuilder();
-        List<GraphicsCard> graphicsCards = App.si.getHardware().getGraphicsCards();
-
-        for (int i = 0; i < graphicsCards.size(); i++) {
-            GraphicsCard graphicsCard = graphicsCards.get(i);
-
-            builder.append("<b>Graphics Card: </b>#").append(i);
-            builder.append("<br/><b>Name: </b>").append(graphicsCard.getName());
-            builder.append("<br/><b>Vendor: </b>").append(graphicsCard.getVendor());
-            builder.append("<br/><b>Version: </b>").append(graphicsCard.getVersionInfo());
-            builder.append("<br/><b>Device Id: </b>").append(graphicsCard.getDeviceId());
-            builder.append("<br/><b>VRam: </b>").append(DataSizeUtil.format(graphicsCard.getVRam()));
-            builder.append("<br/>");
-            builder.append("<br/>");
+        StringBuilder b = new StringBuilder();
+        int i = 0;
+        for (GraphicsCard card : App.si.getHardware().getGraphicsCards()) {
+            if (!b.isEmpty()) b.append("<br/>");
+            f(b, "Graphics card", "显卡", "#" + ++i);
+            f(b, "Name", "名称", card.getName());
+            f(b, "Vendor", "厂商", card.getVendor());
+            f(b, "Version", "版本", card.getVersionInfo());
+            f(b, "VRAM (reported)", "显存（系统报告）", bytes(card.getVRam()));
         }
-
-        return builder.toString();
+        return b.toString();
     }
 
     private static String getDisplayInfo() {
-        StringBuilder builder = new StringBuilder();
-        List<Display> displays = App.si.getHardware().getDisplays();
-
-        for (int i = 0; i < displays.size(); i++) {
-            Display display = displays.get(i);
-
-            builder.append("<b>Display: </b>#").append(i);
-            builder.append("<br/>");
-            builder.append(display.toString().replaceAll("\n", "<br/>"));
-            builder.append("<br/>");
-            builder.append("<br/>");
+        StringBuilder b = new StringBuilder();
+        int i = 0;
+        for (Display display : App.si.getHardware().getDisplays()) {
+            if (!b.isEmpty()) b.append("<br/>");
+            HardwarePresentation.DisplaySnapshot facts = HardwarePresentation.displaySnapshot(display);
+            f(b, "Display", "显示器", "#" + ++i);
+            f(b, "Model", "型号", facts.model());
+            f(b, "Active pixel dimensions", "当前像素尺寸", facts.activePixels());
+            f(b, "Logical dimensions", "逻辑尺寸", facts.logicalSize());
+            f(b, "Refresh rate", "刷新率", facts.refreshRate());
+            f(b, "Advertised timing (EDID, not active resolution)", "EDID 标称分辨率（非当前显示模式）", facts.advertisedTiming());
+            f(b, "Physical size", "物理尺寸", facts.physicalSize());
+            f(b, "EDID base block", "EDID 基础块", facts.edidStatus());
+            f(b, "Serial number", "序列号", HardwarePresentation.hidden());
         }
-
-        return builder.toString();
+        return b.toString();
     }
 
     private static String getSoundCardsInfo() {
-        StringBuilder builder = new StringBuilder();
-        List<SoundCard> soundCards = App.si.getHardware().getSoundCards();
-
-        for (int i = 0; i < soundCards.size(); i++) {
-            SoundCard soundCard = soundCards.get(i);
-
-            builder.append("<b>SoundCard: </b>#").append(i);
-            builder.append("<br/><b>Name: </b>").append(soundCard.getName());
-            builder.append("<br/><b>Codec: </b>").append(soundCard.getCodec());
-            builder.append("<br/><b>Driver Version: </b>").append(soundCard.getDriverVersion());
-
-            builder.append("<br/>");
-            builder.append("<br/>");
+        StringBuilder b = new StringBuilder();
+        int i = 0;
+        for (SoundCard card : App.si.getHardware().getSoundCards()) {
+            if (!b.isEmpty()) b.append("<br/>");
+            f(b, "Sound card", "声卡", "#" + ++i);
+            f(b, "Name", "名称", card.getName());
+            f(b, "Codec", "编解码器", card.getCodec());
+            f(b, "Driver version", "驱动版本", card.getDriverVersion());
         }
-
-        return builder.toString();
+        return b.toString();
     }
 
     private static String getNetworkInfo() {
-        StringBuilder builder = new StringBuilder();
-        NetworkParams networkParams = App.si.getOperatingSystem().getNetworkParams();
-        builder.append("<b>Domain Name: </b>").append(networkParams.getDomainName());
-        builder.append("<br/><b>Host Name: </b>").append(networkParams.getHostName());
-        builder.append("<br/><b>Ipv4 Default Gateway: </b>").append(networkParams.getIpv4DefaultGateway());
-        builder.append("<br/><b>Ipv6 Default Gateway: </b>").append(networkParams.getIpv6DefaultGateway());
-        builder.append("<br/><b>Dns Servers: </b>").append(Arrays.toString(networkParams.getDnsServers()));
-        builder.append("<br/>");
-        builder.append("<br/>");
-
-        List<NetworkIF> networkIFs = App.si.getHardware().getNetworkIFs(true);
-
-        for (int i = 0; i < networkIFs.size(); i++) {
-            NetworkIF networkIF = networkIFs.get(i);
-
-            builder.append("<b>Network Interface: </b>#").append(i);
-            builder.append("<br/>");
-            builder.append(networkIF.toString().replaceAll("\n", "<br/>"));
-            builder.append("<br/>");
-            builder.append("<br/>");
+        StringBuilder b = new StringBuilder();
+        f(b, "Host name", "主机名", HardwarePresentation.hidden());
+        f(b, "Domain name", "域名", HardwarePresentation.hidden());
+        f(b, "Default gateways", "默认网关", HardwarePresentation.hidden());
+        f(b, "DNS servers", "DNS 服务器", HardwarePresentation.hidden());
+        int i = 0;
+        for (NetworkIF adapter : App.si.getHardware().getNetworkIFs(true)) {
+            b.append("<br/>");
+            f(b, "Network interface", "网络接口", "#" + ++i);
+            f(b, "Name", "名称", adapter.getName());
+            f(b, "MTU", "最大传输单元", count(adapter.getMTU()));
+            f(b, "Link speed", "链路速率", HardwarePresentation.positiveMeasure(adapter.getSpeed() / 1_000_000d, "Mbps"));
+            f(b, "MAC address", "MAC 地址", HardwarePresentation.hidden());
+            f(b, "IP addresses", "IP 地址", HardwarePresentation.hidden());
         }
-
-        return builder.toString();
+        return b.toString();
     }
 
     {

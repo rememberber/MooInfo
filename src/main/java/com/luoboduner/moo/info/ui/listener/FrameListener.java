@@ -1,97 +1,31 @@
 package com.luoboduner.moo.info.ui.listener;
-
-
 import com.luoboduner.moo.info.App;
 import com.luoboduner.moo.info.ui.Init;
-
+import com.luoboduner.moo.info.util.SamplingService;
 import javax.swing.*;
-import java.awt.event.MouseEvent;
-import java.awt.event.MouseListener;
-import java.awt.event.WindowEvent;
-import java.awt.event.WindowListener;
-
-/**
- * Form event monitoring
- *
- * @author <a href="https://github.com/rememberber">RememBerBer</a>
- * @since 2021/11/10.
- */
-public class FrameListener {
-
-
+import java.awt.*;
+import java.awt.event.*;
+/** Native window controls; pause collection when minimized or hidden. */
+public final class FrameListener {
+    private FrameListener() {}
     public static void addListeners() {
-        App.mainFrame.addWindowListener(new WindowListener() {
-
-            @Override
-            public void windowOpened(WindowEvent e) {
-
-            }
-
-            @Override
-            public void windowIconified(WindowEvent e) {
-
-            }
-
-            @Override
-            public void windowDeiconified(WindowEvent e) {
-
-            }
-
-            @Override
-            public void windowDeactivated(WindowEvent e) {
-
-            }
-
-            @Override
-            public void windowClosing(WindowEvent e) {
-                // No system tray yet — always exit cleanly on close
-                Init.shutdown();
-            }
-
-            @Override
-            public void windowClosed(WindowEvent e) {
-
-            }
-
-            @Override
-            public void windowActivated(WindowEvent e) {
-
-            }
+        JFrame frame=App.mainFrame;
+        Timer saveSize=new Timer(500,e->persist(frame)); saveSize.setRepeats(false);
+        frame.addWindowListener(new WindowAdapter(){
+            @Override public void windowIconified(WindowEvent e){SamplingService.setWindowVisible(false);}
+            @Override public void windowDeiconified(WindowEvent e){SamplingService.setWindowVisible(true);}
+            @Override public void windowClosing(WindowEvent e){persist(frame);Init.shutdown();}
         });
-
-        App.mainFrame.addMouseListener(new MouseListener() {
-            @Override
-            public void mouseClicked(MouseEvent e) {
-                if (e.getClickCount() == 2 && !e.isConsumed()) {
-                    if (App.mainFrame.getExtendedState() == JFrame.MAXIMIZED_BOTH) {
-                        App.mainFrame.setExtendedState(JFrame.NORMAL);
-                    } else {
-                        App.mainFrame.setExtendedState(JFrame.MAXIMIZED_BOTH);
-                    }
-                }
-            }
-
-            @Override
-            public void mousePressed(MouseEvent e) {
-
-            }
-
-            @Override
-            public void mouseReleased(MouseEvent e) {
-
-            }
-
-            @Override
-            public void mouseEntered(MouseEvent e) {
-
-            }
-
-            @Override
-            public void mouseExited(MouseEvent e) {
-
-            }
+        frame.addWindowStateListener(e->SamplingService.setWindowVisible((e.getNewState()&Frame.ICONIFIED)==0));
+        frame.addComponentListener(new ComponentAdapter(){
+            @Override public void componentResized(ComponentEvent e){saveSize.restart();}
+            @Override public void componentHidden(ComponentEvent e){SamplingService.setWindowVisible(false);}
+            @Override public void componentShown(ComponentEvent e){SamplingService.setWindowVisible((frame.getExtendedState()&Frame.ICONIFIED)==0);}
         });
-
     }
-
+    private static void persist(JFrame frame){
+        if(!frame.isShowing()||(frame.getExtendedState()&(Frame.ICONIFIED|Frame.MAXIMIZED_BOTH))!=0)return;
+        int w=frame.getWidth(),h=frame.getHeight();if(w<400||h<300)return;
+        App.config.setProps("windowWidth",Integer.toString(w));App.config.setProps("windowHeight",Integer.toString(h));App.config.save();
+    }
 }

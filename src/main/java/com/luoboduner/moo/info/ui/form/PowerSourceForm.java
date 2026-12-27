@@ -1,14 +1,13 @@
 package com.luoboduner.moo.info.ui.form;
 
-import cn.hutool.log.Log;
-import cn.hutool.log.LogFactory;
-import com.formdev.flatlaf.extras.FlatSVGIcon;
 import com.intellij.uiDesigner.core.GridConstraints;
 import com.intellij.uiDesigner.core.GridLayoutManager;
-import com.intellij.uiDesigner.core.Spacer;
 import com.luoboduner.moo.info.App;
 import com.luoboduner.moo.info.ui.Style;
 import com.luoboduner.moo.info.util.EdtUtil;
+import com.luoboduner.moo.info.util.HardwarePresentation;
+import com.luoboduner.moo.info.util.I18n;
+import com.luoboduner.moo.info.util.SamplingService;
 import com.luoboduner.moo.info.util.ScrollUtil;
 import lombok.Getter;
 import oshi.hardware.PowerSource;
@@ -17,9 +16,8 @@ import javax.swing.*;
 import javax.swing.border.TitledBorder;
 import java.awt.*;
 import java.util.List;
-import java.util.concurrent.Executors;
-import java.util.concurrent.ScheduledExecutorService;
-import java.util.concurrent.TimeUnit;
+import java.util.ArrayList;
+import java.util.Objects;
 
 /**
  * NetworkForm
@@ -35,174 +33,213 @@ public class PowerSourceForm {
     private JTextPane powerInfoTextPane;
     private JScrollPane scrollPane;
 
-    private static final Log logger = LogFactory.get();
-
     private static PowerSourceForm powerSourceForm;
+    private final List<BatteryCard> cards = new ArrayList<>();
+    private List<String> topology = null;
+    private String displayedDetails = null;
+    private boolean uiInitialized;
 
     public static synchronized PowerSourceForm getInstance() {
-        if (powerSourceForm == null) {
-            powerSourceForm = new PowerSourceForm();
-        }
+        if (powerSourceForm == null) powerSourceForm = new PowerSourceForm();
         return powerSourceForm;
     }
 
     public static void init() {
-        powerSourceForm = getInstance();
+        EdtUtil.runAndWait(() -> getInstance().initUi());
+        SamplingService.register("power", 10_000, PowerSourceForm::samplePower);
+    }
 
+    private void initUi() {
+        if (uiInitialized) return;
+        uiInitialized = true;
+        ScrollUtil.smoothPane(scrollPane);
+        powerBasePanel.setLayout(new BoxLayout(powerBasePanel, BoxLayout.Y_AXIS));
+        powerInfoTextPane.setContentType("text/html; charset=utf-8");
+        powerInfoTextPane.setEditable(false);
+        JLabel loading = new JLabel(I18n.text("Reading power sources…", "正在读取电源信息…"));
+        loading.setBorder(BorderFactory.createEmptyBorder(12, 12, 12, 12));
+        powerBasePanel.add(loading);
+    }
+
+    private static void samplePower() {
+        // Snapshot every value in the worker. Do not use OSHI objects on the EDT.
+        try {
+            List<BatteryInfo> sources = App.si.getHardware().getPowerSources().stream()
+                    .map(BatteryInfo::from).toList();
+            SamplingService.publish("power", () -> getInstance().applyPowerInfo(sources));
+        } catch (RuntimeException | LinkageError ignored) {
+            SamplingService.publish("power", () -> getInstance().showReadFailure());
+            throw ignored;
+        }
+    }
+
+    private void showReadFailure() {
+        if (topology == null) {
+            powerBasePanel.removeAll();
+            JLabel failed = new JLabel(I18n.text("Power information could not be read", "无法读取电源信息"));
+            failed.setBorder(BorderFactory.createEmptyBorder(12, 12, 12, 12));
+            powerBasePanel.add(failed);
+            powerBasePanel.revalidate();
+            powerBasePanel.repaint();
+        }
+        ScrollUtil.setTextAtTop(powerInfoTextPane, "<b>" + HardwarePresentation.html(
+                I18n.text("Reading failed. Previous measurements may be stale.", "读取失败，之前的数据可能已过时。")) + "</b>");
+        displayedDetails = null;
+    }
+
+    void applyPowerInfo(List<BatteryInfo> sources) {
         initUi();
-        ScheduledExecutorService serviceStartPerSecond = Executors.newSingleThreadScheduledExecutor();
-        serviceStartPerSecond.scheduleAtFixedRate(PowerSourceForm::initInfo, 0, 10, TimeUnit.SECONDS);
-    }
-
-    private static void initUi() {
-        ScrollUtil.smoothPane(getInstance().getScrollPane());
-    }
-
-    private static void initInfo() {
-        // Collect power source data off the EDT
-        List<PowerSource> powerSources = App.si.getHardware().getPowerSources();
-        String powerInfoText = getPowerInfoText(powerSources);
-
-        EdtUtil.run(() -> applyPowerInfo(powerSources, powerInfoText));
-    }
-
-    private static void applyPowerInfo(List<PowerSource> powerSources, String powerInfoText) {
-        PowerSourceForm powerSourceForm = getInstance();
-        JPanel powerBasePanel = powerSourceForm.getPowerBasePanel();
-
-        powerBasePanel.removeAll();
-
-        powerBasePanel.setLayout(new GridLayoutManager(powerSources.size(), 1, new Insets(0, 0, 0, 0), -1, -1));
-
-        for (int i = 0; i < powerSources.size(); i++) {
-
-            PowerSource powerSource = powerSources.get(i);
-
-            JPanel powerPanel = new JPanel();
-            powerPanel.setLayout(new GridLayoutManager(3, 4, new Insets(10, 10, 10, 10), -1, -1));
-
-            JLabel powerNameLabel = new JLabel();
-            Style.emphaticTitleFont(powerNameLabel);
-            StringBuilder powerNameBuilder = new StringBuilder();
-            powerNameBuilder.append(powerSource.getName());
-            powerNameBuilder.append(" ").append(powerSource.getManufacturer());
-            powerNameBuilder.append(" ").append(powerSource.getDeviceName());
-            if (!"unknown".equals(powerSource.getChemistry())) {
-                powerNameBuilder.append(" ").append(powerSource.getChemistry());
-            }
-            powerNameLabel.setText(powerNameBuilder.toString());
-            powerPanel.add(powerNameLabel, new GridConstraints(0, 0, 1, 2, GridConstraints.ANCHOR_WEST, GridConstraints.FILL_NONE, GridConstraints.SIZEPOLICY_FIXED, GridConstraints.SIZEPOLICY_FIXED, null, null, null, 0, false));
-
-            JProgressBar progressBar1 = new JProgressBar();
-            progressBar1.setMaximum(100);
-            double remainingCapacityPercent = powerSource.getRemainingCapacityPercent();
-            int remainingCapacityPercentInt = (int) (remainingCapacityPercent * 100);
-            progressBar1.setValue(remainingCapacityPercentInt);
-            progressBar1.setStringPainted(true);
-            progressBar1.setString(remainingCapacityPercentInt + "%");
-            Dimension d = new Dimension(-1, 100);
-            progressBar1.setMinimumSize(d);
-            powerPanel.add(progressBar1, new GridConstraints(1, 0, 1, 4, GridConstraints.ANCHOR_CENTER, GridConstraints.FILL_HORIZONTAL, GridConstraints.SIZEPOLICY_WANT_GROW, GridConstraints.SIZEPOLICY_FIXED, null, null, null, 0, false));
-
-            JLabel capacityLabel = new JLabel();
-
-            StringBuilder capacityBuilder = new StringBuilder();
-            capacityBuilder.append("Current ").append(powerSource.getCurrentCapacity());
-            capacityBuilder.append(" / ").append("Max ").append(powerSource.getMaxCapacity());
-            capacityBuilder.append(" / ").append("Design ").append(powerSource.getDesignCapacity());
-            capacityBuilder.append(" (").append(powerSource.getCapacityUnits()).append(") ");
-            long designCapacity = powerSource.getDesignCapacity();
-            if (designCapacity > 0) {
-                capacityBuilder.append((designCapacity - powerSource.getMaxCapacity()) * 100 / designCapacity).append("% wastage");
-            }
-            capacityLabel.setText(capacityBuilder.toString());
-            powerPanel.add(capacityLabel, new GridConstraints(2, 0, 1, 1, GridConstraints.ANCHOR_WEST, GridConstraints.FILL_NONE, GridConstraints.SIZEPOLICY_FIXED, GridConstraints.SIZEPOLICY_FIXED, null, null, null, 0, false));
-
-            JLabel temperatureLabel = new JLabel();
-            temperatureLabel.setHorizontalAlignment(SwingConstants.RIGHT);
-            temperatureLabel.setHorizontalTextPosition(SwingConstants.RIGHT);
-
-            StringBuilder powerTextBuilder = new StringBuilder();
-            if (powerSource.isCharging()) {
-                temperatureLabel.setIcon(new FlatSVGIcon("icons/Charging.svg"));
-                powerTextBuilder.append("Charging");
+        List<String> keys = sources.stream().map(BatteryInfo::title).toList();
+        if (!Objects.equals(topology, keys)) {
+            topology = keys;
+            cards.clear();
+            powerBasePanel.removeAll();
+            if (sources.isEmpty()) {
+                JLabel empty = new JLabel(I18n.text("No battery or UPS detected", "未检测到电池或 UPS"));
+                empty.setBorder(BorderFactory.createEmptyBorder(18, 14, 18, 14));
+                Style.emphaticTitleFont(empty);
+                empty.setAlignmentX(Component.LEFT_ALIGNMENT);
+                powerBasePanel.add(empty);
             } else {
-                temperatureLabel.setIcon(new FlatSVGIcon("icons/indicator_light.svg", 10, 10));
-                powerTextBuilder.append("Remaining Time: ").append(formatTimeRemaining(powerSource.getTimeRemainingEstimated()));
+                for (int i = 0; i < sources.size(); i++) {
+                    BatteryCard card = new BatteryCard();
+                    cards.add(card);
+                    powerBasePanel.add(card.panel);
+                }
             }
-
-            powerTextBuilder.append(String.format(" / %.1f°C", powerSource.getTemperature()));
-            temperatureLabel.setText(powerTextBuilder.toString());
-            powerPanel.add(temperatureLabel, new GridConstraints(2, 3, 1, 1, GridConstraints.ANCHOR_WEST, GridConstraints.FILL_NONE, GridConstraints.SIZEPOLICY_FIXED, GridConstraints.SIZEPOLICY_FIXED, null, null, null, 0, false));
-
-            final Spacer spacer2 = new Spacer();
-            powerPanel.add(spacer2, new GridConstraints(2, 1, 1, 2, GridConstraints.ANCHOR_CENTER, GridConstraints.FILL_HORIZONTAL, GridConstraints.SIZEPOLICY_WANT_GROW, 1, null, null, null, 0, false));
-
-            JLabel label1 = new JLabel();
-            powerPanel.add(label1, new GridConstraints(0, 3, 1, 1, GridConstraints.ANCHOR_WEST, GridConstraints.FILL_NONE, GridConstraints.SIZEPOLICY_FIXED, GridConstraints.SIZEPOLICY_FIXED, null, null, null, 0, false));
-            final Spacer spacer3 = new Spacer();
-            powerPanel.add(spacer3, new GridConstraints(0, 2, 1, 1, GridConstraints.ANCHOR_CENTER, GridConstraints.FILL_HORIZONTAL, GridConstraints.SIZEPOLICY_WANT_GROW, 1, null, null, null, 0, false));
-
-            powerBasePanel.add(powerPanel, new GridConstraints(i, 0, 1, 1, GridConstraints.ANCHOR_CENTER, GridConstraints.FILL_BOTH, GridConstraints.SIZEPOLICY_CAN_SHRINK | GridConstraints.SIZEPOLICY_CAN_GROW, GridConstraints.SIZEPOLICY_CAN_SHRINK | GridConstraints.SIZEPOLICY_CAN_GROW, null, null, null, 0, false));
+            powerBasePanel.revalidate();
+            powerBasePanel.repaint();
         }
-
-        // info textPane
-        powerSourceForm.getPowerInfoTextPane().setContentType("text/html; charset=utf-8");
-        powerSourceForm.getPowerInfoTextPane().setText(powerInfoText);
-
-        powerBasePanel.revalidate();
-        powerBasePanel.repaint();
+        for (int i = 0; i < sources.size(); i++) cards.get(i).update(sources.get(i));
+        String details = powerInfoText(sources);
+        if (!details.equals(displayedDetails)) {
+            displayedDetails = details;
+            int caret = Math.min(powerInfoTextPane.getCaretPosition(), powerInfoTextPane.getDocument().getLength());
+            powerInfoTextPane.setText(details);
+            powerInfoTextPane.setCaretPosition(Math.min(caret, powerInfoTextPane.getDocument().getLength()));
+        }
     }
 
-    public static String getPowerInfoText(List<PowerSource> powerSources) {
-        StringBuilder powerInfoBuilder = new StringBuilder();
-
-        for (PowerSource powerSource : powerSources) {
-            powerInfoBuilder.append("<br/>");
-            powerInfoBuilder.append("<b>Name: </b>").append(powerSource.getName());
-            powerInfoBuilder.append("<br/><b>Device Name: </b>").append(powerSource.getDeviceName());
-            powerInfoBuilder.append("<br/><b>Remaining Capacity Percent: </b>").append(powerSource.getRemainingCapacityPercent() * 100).append("%");
-            powerInfoBuilder.append("<br/><b>Time Remaining: </b>").append(formatTimeRemaining(powerSource.getTimeRemainingEstimated()));
-            powerInfoBuilder.append("<br/><b>Time Remaining Instant: </b>").append(formatTimeRemaining(powerSource.getTimeRemainingInstant()));
-            powerInfoBuilder.append("<br/><b>Power Usage Rate: </b>").append(powerSource.getPowerUsageRate());
-            powerInfoBuilder.append("<br/><b>Voltage: </b>").append(powerSource.getVoltage());
-            powerInfoBuilder.append("<br/><b>Amperage: </b>").append(powerSource.getAmperage());
-            powerInfoBuilder.append("<br/><b>Temperature: </b>").append(String.format("%.1f°C", powerSource.getTemperature()));
-            powerInfoBuilder.append("<br/><b>Power OnLine: </b>").append(powerSource.isPowerOnLine());
-            powerInfoBuilder.append("<br/><b>Charging: </b>").append(powerSource.isCharging());
-            powerInfoBuilder.append("<br/><b>Discharging: </b>").append(powerSource.isDischarging());
-            powerInfoBuilder.append("<br/><b>Cycle Count: </b>").append(powerSource.getCycleCount());
-            powerInfoBuilder.append("<br/><b>Chemistry: </b>").append(powerSource.getChemistry());
-            powerInfoBuilder.append("<br/><b>Manufacturer: </b>").append(powerSource.getManufacturer());
-            powerInfoBuilder.append("<br/><b>Manufacture Date: </b>").append(powerSource.getManufactureDate());
-            powerInfoBuilder.append("<br/><b>Serial Number: </b>").append(powerSource.getSerialNumber());
-
-            powerInfoBuilder.append("<br/>");
+    record BatteryInfo(String title, String device, double remainingRatio, String state, String capacity,
+                       String health, String time, String temperature, String cycles,
+                       String manufacturer, String chemistry, String manufactureDate, String power, String voltage) {
+        static BatteryInfo from(PowerSource source) {
+            String name = HardwarePresentation.text(source.getName());
+            String device = HardwarePresentation.text(source.getDeviceName());
+            String state = source.isCharging() ? I18n.text("Charging", "正在充电")
+                    : source.isPowerOnLine() ? I18n.text("AC connected", "已连接外接电源")
+                    : source.isDischarging() ? I18n.text("Discharging", "正在放电") : HardwarePresentation.unavailable();
+            String current = HardwarePresentation.capacity(source.getCurrentCapacity(), source.getCapacityUnits(), source.getMaxCapacity() > 0);
+            String max = HardwarePresentation.capacity(source.getMaxCapacity(), source.getCapacityUnits(), false);
+            String design = HardwarePresentation.capacity(source.getDesignCapacity(), source.getCapacityUnits(), false);
+            String capacity = I18n.text("Current", "当前") + " " + current + " / "
+                    + I18n.text("Max", "满充") + " " + max + " / " + I18n.text("Design", "设计") + " " + design;
+            String time = source.isDischarging() && !source.isCharging() && !source.isPowerOnLine()
+                    ? HardwarePresentation.remaining(source.getTimeRemainingEstimated()) : HardwarePresentation.unavailable();
+            // Some operating systems return zero for an unknown cycle count.
+            String cycles = source.getCycleCount() > 0 ? String.valueOf(source.getCycleCount()) : HardwarePresentation.unavailable();
+            double usage = source.getPowerUsageRate();
+            return new BatteryInfo(name, device, source.getRemainingCapacityPercent(), state, capacity,
+                    HardwarePresentation.batteryHealth(source.getMaxCapacity(), source.getDesignCapacity(), source.getCapacityUnits()),
+                    time, HardwarePresentation.temperature(source.getTemperature()), cycles,
+                    HardwarePresentation.text(source.getManufacturer()), HardwarePresentation.text(source.getChemistry()),
+                    HardwarePresentation.text(source.getManufactureDate()),
+                    usage == -1 ? HardwarePresentation.unavailable() : HardwarePresentation.positiveMeasure(Math.abs(usage), "mW"), HardwarePresentation.positiveMeasure(source.getVoltage(), "V"));
         }
-
-        return powerInfoBuilder.toString();
     }
 
+    private static final class BatteryCard {
+        final JPanel panel = new JPanel();
+        final JLabel title = label();
+        final JProgressBar progress = new JProgressBar(0, 100);
+        final JLabel state = label();
+        final Icon normalStatus=SidebarIconPalette.pageIcon("icons/indicator_light.svg",10);
+        final Icon positiveStatus=SidebarIconPalette.positiveStatus("icons/indicator_light.svg",10);
+        final JTextArea capacity = wrappingText();
+        final JTextArea metrics = wrappingText();
 
-    /**
-     * copied from oshi
-     * Estimated time remaining on power source, formatted as HH:mm
-     *
-     * @param timeInSeconds The time remaining, in seconds
-     * @return formatted String of time remaining
-     */
-    private static String formatTimeRemaining(double timeInSeconds) {
-        String formattedTimeRemaining;
-        if (timeInSeconds < -1.5) {
-            formattedTimeRemaining = "Charging";
-        } else if (timeInSeconds < 0) {
-            formattedTimeRemaining = "Unknown";
-        } else {
-            int hours = (int) (timeInSeconds / 3600);
-            int minutes = (int) (timeInSeconds % 3600 / 60);
-            formattedTimeRemaining = String.format("%d:%02d", hours, minutes);
+        BatteryCard() {
+            panel.setBorder(BorderFactory.createEmptyBorder(12, 14, 12, 14));
+            panel.setLayout(new BoxLayout(panel, BoxLayout.Y_AXIS));
+            panel.setAlignmentX(Component.LEFT_ALIGNMENT);
+            Style.emphaticTitleFont(title);
+            for (JComponent component : List.of(title, state, progress, capacity, metrics)) {
+                component.setAlignmentX(Component.LEFT_ALIGNMENT);
+                panel.add(component);
+                panel.add(Box.createVerticalStrut(5));
+            }
+            progress.setStringPainted(true);
+            state.setIcon(normalStatus);
+            progress.setPreferredSize(new Dimension(200, 24));
+            progress.setMaximumSize(new Dimension(Integer.MAX_VALUE, 28));
         }
-        return formattedTimeRemaining;
+        private static JTextArea wrappingText() {
+            JTextArea text = new JTextArea(2, 24);
+            text.setLineWrap(true);
+            text.setWrapStyleWord(true);
+            text.setEditable(false);
+            text.setOpaque(false);
+            text.setBorder(BorderFactory.createEmptyBorder());
+            text.setFont(UIManager.getFont("Label.font"));
+            text.setForeground(UIManager.getColor("Label.foreground"));
+            text.setMaximumSize(new Dimension(Integer.MAX_VALUE, 56));
+            return text;
+        }
+        private static JLabel label() {
+            JLabel label = new JLabel();
+            label.putClientProperty("html.disable", true);
+            return label;
+        }
+        void update(BatteryInfo info) {
+            title.setText(info.title());
+            String amount = HardwarePresentation.percent(info.remainingRatio());
+            boolean valid = Double.isFinite(info.remainingRatio()) && info.remainingRatio() >= 0 && info.remainingRatio() <= 1;
+            progress.setIndeterminate(false);
+            progress.setValue(valid ? (int) Math.round(info.remainingRatio() * 100) : 0);
+            progress.setString(amount);
+            progress.setVisible(valid);
+            state.setText(amount + " · " + info.state());
+            boolean connected=I18n.text("Charging","正在充电").equals(info.state())||I18n.text("AC connected","已连接外接电源").equals(info.state());
+            state.setIcon(connected?positiveStatus:normalStatus);
+            capacity.setText(info.capacity());
+            metrics.setText(I18n.text("Health", "健康估算") + ": " + info.health() + "   "
+                    + I18n.text("Temperature", "温度") + ": " + info.temperature() + "   "
+                    + I18n.text("Cycles", "循环次数") + ": " + info.cycles());
+        }
+    }
+
+    public static String getPowerInfoText(List<PowerSource> sources) {
+        return powerInfoText(sources.stream().map(BatteryInfo::from).toList());
+    }
+
+    static String powerInfoText(List<BatteryInfo> sources) {
+        if (sources.isEmpty()) {
+            return "<b>" + HardwarePresentation.html(I18n.text("No battery or UPS detected", "未检测到电池或 UPS"))
+                    + "</b><br/>" + HardwarePresentation.html(I18n.text(
+                    "Desktop computers normally have no battery. Battery charge, health and remaining runtime are not available.",
+                    "台式电脑通常没有电池，因此无法显示电量、电池健康或剩余续航。"));
+        }
+        StringBuilder result = new StringBuilder();
+        for (BatteryInfo info : sources) {
+            if (!result.isEmpty()) result.append("<br/>");
+            HardwarePresentation.field(result, I18n.text("Power source", "电源"), info.title());
+            HardwarePresentation.field(result, I18n.text("Device", "设备"), info.device());
+            HardwarePresentation.field(result, I18n.text("Charge", "电量"), HardwarePresentation.percent(info.remainingRatio()));
+            HardwarePresentation.field(result, I18n.text("Power state", "供电状态"), info.state());
+            HardwarePresentation.field(result, I18n.text("Capacity", "容量"), info.capacity());
+            HardwarePresentation.field(result, I18n.text("Capacity health estimate", "容量健康估算"), info.health());
+            HardwarePresentation.field(result, I18n.text("Estimated remaining time (h:mm)", "预计剩余时间（小时:分钟）"), info.time());
+            HardwarePresentation.field(result, I18n.text("Temperature", "温度"), info.temperature());
+            HardwarePresentation.field(result, I18n.text("Cycle count", "循环次数"), info.cycles());
+            HardwarePresentation.field(result, I18n.text("Manufacturer", "厂商"), info.manufacturer());
+            HardwarePresentation.field(result, I18n.text("Chemistry", "化学类型"), info.chemistry());
+            HardwarePresentation.field(result, I18n.text("Manufacture date", "生产日期"), info.manufactureDate());
+            HardwarePresentation.field(result, I18n.text("Power rate (magnitude)", "功率（绝对值）"), info.power());
+            HardwarePresentation.field(result, I18n.text("Voltage", "电压"), info.voltage());
+            HardwarePresentation.field(result, I18n.text("Serial number", "序列号"), HardwarePresentation.hidden());
+            result.append("<br/>");
+        }
+        return result.toString();
     }
 
     {
