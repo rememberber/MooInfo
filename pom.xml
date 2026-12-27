@@ -6,36 +6,54 @@
 
     <groupId>com.luoboduner.moo.info</groupId>
     <artifactId>MooInfo</artifactId>
-    <version>1.1.6</version>
+    <version>1.1.7</version>
     <packaging>jar</packaging>
 
     <name>MooInfo</name>
     <url>http://www.luoboduner.com</url>
+
+    <repositories>
+        <repository>
+            <id>central</id>
+            <url>https://repo.maven.apache.org/maven2</url>
+            <snapshots><enabled>false</enabled></snapshots>
+        </repository>
+        <repository>
+            <id>jetbrains-releases</id>
+            <url>https://www.jetbrains.com/intellij-repository/releases</url>
+            <snapshots><enabled>false</enabled></snapshots>
+        </repository>
+    </repositories>
 
     <properties>
         <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
         <project.reporting.outputEncoding>UTF-8</project.reporting.outputEncoding>
         <maven.compiler.release>25</maven.compiler.release>
 
-        <logback.version>1.6.0</logback.version>
-        <forms_rt.version>7.0.3</forms_rt.version>
-        <lombok.version>1.18.46</lombok.version>
-        <junit-jupiter-api.version>6.1.2</junit-jupiter-api.version>
-        <commons-lang3.version>3.20.0</commons-lang3.version>
-        <guava.version>33.6.0-jre</guava.version>
-        <okhttp.version>5.4.0</okhttp.version>
-        <flatlaf.version>3.7.2</flatlaf.version>
-        <flatlaf-extras.version>3.7.2</flatlaf-extras.version>
-        <flatlaf-intellij-themes.version>3.7.2</flatlaf-intellij-themes.version>
-        <hutool-all.version>5.8.47</hutool-all.version>
-        <fastjson.version>2.0.62</fastjson.version>
-        <oshi-core.version>7.4.2</oshi-core.version>
+        <logback.version>1.6.10</logback.version>
+        <forms_rt.version>263.9005.122</forms_rt.version>
+        <lombok.version>1.18.48</lombok.version>
+        <junit-jupiter.version>6.1.3</junit-jupiter.version>
+        <commons-lang3.version>3.22.0</commons-lang3.version>
+        <guava.version>33.8.0-jre</guava.version>
+        <flatlaf.version>3.8</flatlaf.version>
+        <flatlaf-extras.version>3.8</flatlaf-extras.version>
+        <flatlaf-intellij-themes.version>3.8</flatlaf-intellij-themes.version>
+        <hutool-all.version>5.8.48</hutool-all.version>
+        <fastjson.version>2.0.67</fastjson.version>
+        <oshi-core.version>7.9.1</oshi-core.version>
         <jfreechart.version>1.5.6</jfreechart.version>
         <imaging.version>1.0.0-alpha6</imaging.version>
         <xmlwise.version>1.2.11</xmlwise.version>
         <javapackager.version>1.7.6</javapackager.version>
-        <maven-compiler-plugin.version>3.15.0</maven-compiler-plugin.version>
-        <maven-surefire-plugin.version>3.5.6</maven-surefire-plugin.version>
+        <maven-compiler-plugin.version>3.16.0</maven-compiler-plugin.version>
+        <maven-surefire-plugin.version>3.7.0</maven-surefire-plugin.version>
+
+        <!-- Pin latest compatible transitive security/runtime components. -->
+        <slf4j.version>2.0.20</slf4j.version>
+        <commons-io.version>2.22.0</commons-io.version>
+        <jsvg.version>2.2.0</jsvg.version>
+        <error-prone-annotations.version>2.54.0</error-prone-annotations.version>
 
         <packaging.outputDirectory>${project.build.directory}</packaging.outputDirectory>
         <packaging.jdkPath>${java.home}</packaging.jdkPath>
@@ -75,11 +93,12 @@
                                     <platform>mac</platform>
                                     <createTarball>true</createTarball>
                                     <macConfig>
+                                        <appId>com.luoboduner.moo.info.App</appId>
                                         <macStartup>${packaging.mac.startup}</macStartup>
                                     </macConfig>
                                     <additionalModules>jdk.crypto.ec,jdk.charsets</additionalModules>
                                     <additionalResources>
-                                        <additionalResource>${name}.l4j.ini</additionalResource>
+                                        <additionalResource>${project.name}.l4j.ini</additionalResource>
                                     </additionalResources>
                                 </configuration>
                             </execution>
@@ -114,11 +133,12 @@
                                     <platform>mac</platform>
                                     <createTarball>true</createTarball>
                                     <macConfig>
+                                        <appId>com.luoboduner.moo.info.App</appId>
                                         <macStartup>${packaging.mac.startup}</macStartup>
                                     </macConfig>
                                     <additionalModules>jdk.crypto.ec,jdk.charsets</additionalModules>
                                     <additionalResources>
-                                        <additionalResource>${name}.l4j.ini</additionalResource>
+                                        <additionalResource>${project.name}.l4j.ini</additionalResource>
                                     </additionalResources>
                                 </configuration>
                             </execution>
@@ -153,11 +173,12 @@
                                     <platform>mac</platform>
                                     <createTarball>true</createTarball>
                                     <macConfig>
+                                        <appId>com.luoboduner.moo.info.App</appId>
                                         <macStartup>${packaging.mac.startup}</macStartup>
                                     </macConfig>
                                     <additionalModules>jdk.crypto.ec,jdk.charsets</additionalModules>
                                     <additionalResources>
-                                        <additionalResource>${name}.l4j.ini</additionalResource>
+                                        <additionalResource>${project.name}.l4j.ini</additionalResource>
                                     </additionalResources>
                                 </configuration>
                             </execution>
@@ -189,10 +210,11 @@
                                 </goals>
                                 <configuration>
                                     <platform>windows</platform>
+                                    <winConfig><wrapJar>false</wrapJar></winConfig>
                                     <createZipball>true</createZipball>
                                     <additionalModules>jdk.crypto.ec,jdk.charsets</additionalModules>
                                     <additionalResources>
-                                        <additionalResource>${name}.l4j.ini</additionalResource>
+                                        <additionalResource>${project.name}.l4j.ini</additionalResource>
                                     </additionalResources>
                                 </configuration>
                             </execution>
@@ -224,10 +246,11 @@
                                 </goals>
                                 <configuration>
                                     <platform>linux</platform>
+                                    <linuxConfig><wrapJar>false</wrapJar></linuxConfig>
                                     <createTarball>true</createTarball>
                                     <additionalModules>jdk.crypto.ec,jdk.charsets</additionalModules>
                                     <additionalResources>
-                                        <additionalResource>${name}.l4j.ini</additionalResource>
+                                        <additionalResource>${project.name}.l4j.ini</additionalResource>
                                     </additionalResources>
                                 </configuration>
                             </execution>
@@ -238,11 +261,20 @@
         </profile>
     </profiles>
 
+    <dependencyManagement>
+        <dependencies>
+            <dependency><groupId>org.slf4j</groupId><artifactId>slf4j-api</artifactId><version>${slf4j.version}</version></dependency>
+            <dependency><groupId>commons-io</groupId><artifactId>commons-io</artifactId><version>${commons-io.version}</version></dependency>
+            <dependency><groupId>com.github.weisj</groupId><artifactId>jsvg</artifactId><version>${jsvg.version}</version></dependency>
+            <dependency><groupId>com.google.errorprone</groupId><artifactId>error_prone_annotations</artifactId><version>${error-prone-annotations.version}</version></dependency>
+        </dependencies>
+    </dependencyManagement>
+
     <dependencies>
         <dependency>
             <groupId>org.junit.jupiter</groupId>
-            <artifactId>junit-jupiter-api</artifactId>
-            <version>${junit-jupiter-api.version}</version>
+            <artifactId>junit-jupiter</artifactId>
+            <version>${junit-jupiter.version}</version>
             <scope>test</scope>
         </dependency>
 
@@ -252,10 +284,10 @@
             <version>${logback.version}</version>
         </dependency>
 
-        <!--GUI Designer -> binary class files-->
+        <!-- Maintained official JetBrains runtime for checked-in GUI Designer Java forms. -->
         <dependency>
-            <groupId>com.intellij</groupId>
-            <artifactId>forms_rt</artifactId>
+            <groupId>com.jetbrains.intellij.java</groupId>
+            <artifactId>java-gui-forms-rt</artifactId>
             <version>${forms_rt.version}</version>
         </dependency>
 
@@ -263,7 +295,7 @@
             <groupId>org.projectlombok</groupId>
             <artifactId>lombok</artifactId>
             <version>${lombok.version}</version>
-            <scope>compile</scope>
+            <scope>provided</scope>
         </dependency>
 
         <dependency>
@@ -276,12 +308,6 @@
             <groupId>com.google.guava</groupId>
             <artifactId>guava</artifactId>
             <version>${guava.version}</version>
-        </dependency>
-
-        <dependency>
-            <groupId>com.squareup.okhttp3</groupId>
-            <artifactId>okhttp</artifactId>
-            <version>${okhttp.version}</version>
         </dependency>
 
         <dependency>
@@ -340,6 +366,16 @@
     </dependencies>
 
     <build>
+        <pluginManagement>
+            <plugins>
+                <plugin><groupId>org.apache.maven.plugins</groupId><artifactId>maven-clean-plugin</artifactId><version>3.5.0</version></plugin>
+                <plugin><groupId>org.apache.maven.plugins</groupId><artifactId>maven-resources-plugin</artifactId><version>3.5.0</version></plugin>
+                <plugin><groupId>org.apache.maven.plugins</groupId><artifactId>maven-jar-plugin</artifactId><version>3.5.1</version></plugin>
+                <plugin><groupId>org.apache.maven.plugins</groupId><artifactId>maven-dependency-plugin</artifactId><version>3.11.0</version></plugin>
+                <plugin><groupId>org.apache.maven.plugins</groupId><artifactId>maven-install-plugin</artifactId><version>3.2.0</version></plugin>
+                <plugin><groupId>org.apache.maven.plugins</groupId><artifactId>maven-deploy-plugin</artifactId><version>3.2.0</version></plugin>
+            </plugins>
+        </pluginManagement>
         <plugins>
             <plugin>
                 <groupId>org.apache.maven.plugins</groupId>
@@ -364,7 +400,7 @@
             <plugin>
                 <groupId>org.apache.maven.plugins</groupId>
                 <artifactId>maven-antrun-plugin</artifactId>
-                <version>3.1.0</version>
+                <version>3.2.0</version>
                 <executions>
                     <execution>
                         <id>verify-packaging-jdk</id>
@@ -398,7 +434,7 @@
                     <displayName>${project.name}</displayName>
                     <bundleJre>true</bundleJre>
                     <jdkPath>${packaging.jdkPath}</jdkPath>
-                    <mainClass>com.luoboduner.moo.info.App</mainClass>
+                    <mainClass>com.luoboduner.moo.info.update.InfoBootstrap</mainClass>
                     <generateInstaller>true</generateInstaller>
                     <!-- jdom-1.0 (via forms_rt) has unnamed-package classes; jdeps cannot analyze it. -->
                     <modules>
@@ -407,6 +443,7 @@
                         <module>java.desktop</module>
                         <module>java.management</module>
                         <module>java.naming</module>
+                        <module>java.net.http</module>
                         <module>java.prefs</module>
                         <module>java.scripting</module>
                         <module>java.sql</module>

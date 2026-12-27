@@ -52,3 +52,14 @@ You can replace `all` with `mac-arm64`, `mac-x64`, `windows-x64`, or `linux-x64`
 
 Before your first start, **set the IntelliJ IDEA as below**, then **maven clean**:
 ![considerations](assets/material/gui_build.png)
+
+### Secure restart updates (from 1.1.7)
+
+MooInfo checks the latest published stable release shortly after startup and hourly when enabled. With automatic download enabled, it verifies the product-specific Ed25519 manifest and SHA-256 of the exact native update package before displaying **Restart and update**. Installation still needs your confirmation.
+
+- macOS: a writable, normally installed `MooInfo.app` can restart and replace itself without an Apple Developer ID certificate; the native bundle is also checked with macOS codesign.
+- Windows/Linux: official standalone portable directories with the bundled Java runtime can restart-update. System-managed installations (e.g. Program Files or DEB/RPM) use the official installer manually.
+- Settings are backed up after the old process exits. Successful updates retain the previous application for seven days; an unconfirmed recovery is never automatically removed. The updater does not forcibly kill an app or overwrite changed settings.
+- For 1.1.6 and older, install 1.1.7 manually once to enter the new signed update channel.
+
+See [restart update and recovery](RESTART_UPDATE.md) for supported installation layouts, release preparation and recovery steps.

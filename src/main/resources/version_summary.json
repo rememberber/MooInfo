@@ -1,5 +1,5 @@
 {
-  "currentVersion": "1.1.6",
+  "currentVersion": "1.1.7",
   "versionIndex": {
     "0.0.0": "0",
     "1.0.0": "1",
@@ -9,7 +9,8 @@
     "1.1.3": "5",
     "1.1.4": "6",
     "1.1.5": "7",
-    "1.1.6": "8"
+    "1.1.6": "8",
+    "1.1.7": "9"
   },
   "versionDetailList": [
     {
@@ -56,6 +57,11 @@
       "version": "1.1.6",
       "title": "Upgrade to Java 25",
       "log": "● upgrade build toolchain and bundled runtime from Java 21 to Java 25\n● update GitHub Actions installer builds to JDK 25\n"
+    },
+    {
+      "version": "1.1.7",
+      "title": "Secure restart-to-update",
+      "log": "● verify signed update manifests and SHA-256 before installing\n● download silently, restart with explicit confirmation, keep prior application and settings backup\n● recover safely after failed updates; clean verified expired backups automatically\n● refresh Java 25 dependencies and Maven plugins; use maintained JetBrains GUI forms runtime\n● remove unused OkHttp transport and legacy GUI runtime transitive libraries\n"
     }
   ]
 }

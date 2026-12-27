@@ -1,32 +1,17 @@
 package com.luoboduner.moo.info.util;
 
+import com.luoboduner.moo.info.ui.UiConsts;
 import org.junit.jupiter.api.Test;
-
-import java.io.File;
-
-import static org.junit.jupiter.api.Assertions.assertArrayEquals;
-import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assertions.*;
 
 public class UpdateDownloadManagerTest {
-
-    @Test
-    public void pendingDirIsUnderMooInfoConfigHome() {
-        File dir = UpdateDownloadManager.pendingDir();
-        assertEquals(new File(SystemUtil.CONFIG_HOME, "pending-updates"), dir);
-        assertTrue(dir.getAbsolutePath().contains(".MooInfo"));
-    }
-
-    @Test
-    public void buildOpenCommandMatchesCurrentOs() {
-        String path = "/tmp/MooInfo-update.dmg";
-        String[] command = UpdateDownloadManager.buildOpenCommand(path);
-        if (SystemUtil.isMacOs()) {
-            assertArrayEquals(new String[]{"open", path}, command);
-        } else if (SystemUtil.isWindowsOs()) {
-            assertArrayEquals(new String[]{"cmd", "/c", "start", "", path}, command);
-        } else {
-            assertArrayEquals(new String[]{"xdg-open", path}, command);
-        }
+    @Test void invalidAndNonNewerVersionNeverStartsDownload() {
+        var manager = UpdateDownloadManager.getInstance();
+        manager.startSilentDownload("https://example.invalid/unsafe", null);
+        manager.startSilentDownload(UiConsts.APP_VERSION, null);
+        assertEquals(UpdateDownloadManager.Status.IDLE, manager.getStatus());
+        assertNull(manager.getDownloadedFile());
+        manager.installAndExit();
+        assertEquals(UpdateDownloadManager.Status.IDLE, manager.getStatus());
     }
 }

@@ -1,11 +1,5 @@
 package com.luoboduner.moo.info.ui.dialog;
 
-import cn.hutool.core.io.FileUtil;
-import cn.hutool.core.io.StreamProgress;
-import cn.hutool.core.thread.ThreadUtil;
-import cn.hutool.http.HttpUtil;
-import com.alibaba.fastjson.JSON;
-import com.alibaba.fastjson.JSONObject;
 import com.formdev.flatlaf.util.SystemInfo;
 import com.intellij.uiDesigner.core.GridConstraints;
 import com.intellij.uiDesigner.core.GridLayoutManager;
@@ -13,23 +7,17 @@ import com.intellij.uiDesigner.core.Spacer;
 import com.luoboduner.moo.info.App;
 import com.luoboduner.moo.info.ui.UiConsts;
 import com.luoboduner.moo.info.util.ComponentUtil;
-import com.luoboduner.moo.info.util.DownloadLinkSelector;
-import com.luoboduner.moo.info.util.EdtUtil;
 import com.luoboduner.moo.info.util.SystemUtil;
 import com.luoboduner.moo.info.util.UpdateDownloadManager;
-import org.apache.commons.lang3.StringUtils;
 
 import javax.swing.*;
 import java.awt.*;
 import java.awt.event.KeyEvent;
 import java.awt.event.WindowAdapter;
 import java.awt.event.WindowEvent;
-import java.io.File;
 import java.io.IOException;
-import java.net.HttpURLConnection;
 import java.net.URI;
 import java.net.URISyntaxException;
-import java.net.URL;
 
 /**
  * Update download dialog
@@ -45,7 +33,6 @@ public class UpdateDialog extends JDialog {
     private JProgressBar progressBarDownload;
     private JButton buttonDownloadFromWeb;
     private JLabel statusLabel;
-    private File downLoadFile;
 
     public UpdateDialog() {
         super(App.mainFrame, "Download the new version");
@@ -89,83 +76,36 @@ public class UpdateDialog extends JDialog {
         });
     }
 
+    private final UpdateDownloadManager manager = UpdateDownloadManager.getInstance();
+    private final java.util.function.Consumer<UpdateDownloadManager> updateListener = this::refresh;
+    private boolean listening;
+
     public void downLoad(String newVersion) {
-        buttonOK.setEnabled(false);
-        ThreadUtil.execute(
-                () -> {
-                    String downloadLinkInfo = HttpUtil.get(UiConsts.DOWNLOAD_LINK_INFO_URL);
-                    if (StringUtils.isEmpty(downloadLinkInfo) || downloadLinkInfo.contains("404: Not Found")) {
-                        EdtUtil.run(() -> JOptionPane.showMessageDialog(App.mainFrame,
-                                "Failed to fetch download links. Please open the download page.",
-                                "Network error",
-                                JOptionPane.INFORMATION_MESSAGE));
-                        return;
-                    }
-                    JSONObject parse = JSON.parseObject(downloadLinkInfo);
-                    String fileUrl = DownloadLinkSelector.select(parse);
-                    if (StringUtils.isBlank(fileUrl)) {
-                        EdtUtil.run(() -> JOptionPane.showMessageDialog(App.mainFrame,
-                                "No installer is available for this platform. Please open the download page.",
-                                "Network error",
-                                JOptionPane.INFORMATION_MESSAGE));
-                        return;
-                    }
-
-                    String fileName = FileUtil.getName(fileUrl);
-                    try {
-                        URL url = new URL(fileUrl);
-                        HttpURLConnection urlConnection = (HttpURLConnection) url.openConnection();
-                        int fileLength = urlConnection.getContentLength();
-                        EdtUtil.run(() -> progressBarDownload.setMaximum(fileLength));
-                    } catch (IOException e) {
-                        e.printStackTrace();
-                    }
-
-                    File tempDir = new File(FileUtil.getTmpDirPath() + "MooInfo");
-                    if (!tempDir.exists()) {
-                        tempDir.mkdirs();
-                    }
-                    FileUtil.clean(tempDir);
-                    downLoadFile = FileUtil.file(tempDir + File.separator + fileName);
-                    HttpUtil.downloadFile(fileUrl, FileUtil.touch(downLoadFile), new StreamProgress() {
-
-                        @Override
-                        public void start() {
-                            EdtUtil.run(() -> statusLabel.setText("Start downloading..."));
-                        }
-
-                        @Override
-                        public void progress(long totalSize, long progressSize) {
-                            EdtUtil.run(() -> {
-                                progressBarDownload.setValue((int) progressSize);
-                                statusLabel.setText("Already download: " + FileUtil.readableFileSize(progressSize)
-                                        + " / " + FileUtil.readableFileSize(totalSize));
-                            });
-                        }
-
-                        @Override
-                        public void finish() {
-                            EdtUtil.run(() -> {
-                                statusLabel.setText("Download finished!");
-                                buttonOK.setEnabled(true);
-                            });
-                        }
-                    });
-                }
-        );
+        if (!listening) {
+            listening = true;
+            manager.addListener(updateListener);
+        }
+        manager.startSilentDownload(newVersion, null);
     }
 
-    private void onOK() {
-        try {
-            UpdateDownloadManager.openPackageAndExit(downLoadFile);
-        } catch (Exception e) {
-            e.printStackTrace();
-            JOptionPane.showMessageDialog(this, e.getMessage(), "Failure", JOptionPane.ERROR_MESSAGE);
+    private void refresh(UpdateDownloadManager state) {
+        progressBarDownload.setMaximum(100);
+        progressBarDownload.setValue(state.getPercent());
+        switch (state.getStatus()) {
+            case IDLE -> { statusLabel.setText("Checking signed update..."); buttonOK.setEnabled(false); }
+            case DOWNLOADING -> { statusLabel.setText("Downloading and verifying: " + state.getPercent() + "%"); buttonOK.setEnabled(false); }
+            case READY -> { statusLabel.setText("Verified update ready: " + state.getVersion()); buttonOK.setText("Restart and update"); buttonOK.setEnabled(true); }
+            case INSTALLING -> { statusLabel.setText("Preparing safe restart..."); buttonOK.setEnabled(false); }
+            case MANUAL, ERROR -> { statusLabel.setText("Automatic update unavailable. Open the official release page."); buttonOK.setText("Open release"); buttonOK.setEnabled(true); }
         }
     }
 
-    private void onCancel() {
-        dispose();
+    private void onOK() { manager.installAndExit(); }
+    private void onCancel() { dispose(); }
+
+    @Override public void dispose() {
+        if (listening) { manager.removeListener(updateListener); listening = false; }
+        super.dispose();
     }
 
   {

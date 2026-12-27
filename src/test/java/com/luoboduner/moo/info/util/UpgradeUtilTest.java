@@ -63,4 +63,12 @@ public class UpgradeUtilTest {
 
         assertThrows(IllegalStateException.class, () -> UpgradeUtil.versionChangesAfter(summary, "1.1.0"));
     }
+    @org.junit.jupiter.api.Test void stableReleaseOnly() throws Exception {
+        var metadata = com.alibaba.fastjson.JSON.parseObject("{\"tag_name\":\"v1.1.8\",\"draft\":false,\"prerelease\":false}");
+        org.junit.jupiter.api.Assertions.assertEquals("1.1.8", UpgradeUtil.publishedStableVersion(metadata));
+        metadata.put("draft", true);
+        org.junit.jupiter.api.Assertions.assertThrows(java.io.IOException.class, () -> UpgradeUtil.publishedStableVersion(metadata));
+        metadata.put("draft", false); metadata.put("prerelease", true);
+        org.junit.jupiter.api.Assertions.assertThrows(java.io.IOException.class, () -> UpgradeUtil.publishedStableVersion(metadata));
+    }
 }

@@ -70,7 +70,7 @@ def find_installer(assets: Iterable[Path], version: str, target_label: str, suff
 
 
 def match_assets(assets_dir: Path, version: str) -> list[AssetMatch]:
-    assets = list_assets(assets_dir)
+    assets = [asset for asset in list_assets(assets_dir) if "-restart-update-" not in asset.name]
     matches: list[AssetMatch] = []
 
     for platform_key, target_labels in PLATFORM_RULES.items():

@@ -75,15 +75,15 @@ public class UpdateInstallPromptPanel extends JPanel {
     }
 
     private void refresh(UpdateDownloadManager manager) {
-        boolean ready = manager.getStatus() == UpdateDownloadManager.Status.READY
-                && manager.getVersion() != null
-                && manager.getDownloadedFile() != null
-                && manager.getDownloadedFile().exists();
-        setVisible(ready);
-        if (!ready) {
-            hideNotesPopupNow();
-        }
-        if (ready) {
+        var status = manager.getStatus();
+        boolean visible = switch (status) {
+            case READY, INSTALLING, MANUAL, ERROR -> true;
+            default -> false;
+        };
+        setVisible(visible);
+        if (!visible) hideNotesPopupNow();
+        installing = status == UpdateDownloadManager.Status.INSTALLING;
+        if (visible) {
             applyLabels();
             actionButton.setEnabled(!installing);
         }
@@ -97,10 +97,14 @@ public class UpdateInstallPromptPanel extends JPanel {
     }
 
     private void applyLabels() {
-        titleLabel.setText("Install update");
+        titleLabel.setText(switch (UpdateDownloadManager.getInstance().getStatus()) {
+            case INSTALLING -> "Preparing restart...";
+            case MANUAL, ERROR -> "Open official release";
+            default -> "Restart and update";
+        });
         String version = UpdateDownloadManager.getInstance().getVersion();
         if (version != null) {
-            versionLabel.setText(version + " is ready");
+            versionLabel.setText(version);
         }
         actionButton.setToolTipText(null);
     }
@@ -269,17 +273,15 @@ public class UpdateInstallPromptPanel extends JPanel {
         if (installing) {
             return;
         }
-        installing = true;
-        actionButton.setEnabled(false);
         hideNotesPopupNow();
         try {
             UpdateDownloadManager.getInstance().installAndExit();
         } catch (Exception e) {
-            log.error("Failed to open update package", e);
+            log.error("Failed to install update", e);
             installing = false;
             actionButton.setEnabled(true);
             JOptionPane.showMessageDialog(SwingUtilities.getWindowAncestor(this),
-                    "Failed to open the installer. You can download it from GitHub Releases.",
+                    "Failed to install the update. You can download it from GitHub Releases.",
                     "Failure",
                     JOptionPane.ERROR_MESSAGE);
         }

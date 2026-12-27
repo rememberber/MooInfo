@@ -34,6 +34,8 @@ public class App {
     public static MainFrame mainFrame;
 
     public static oshi.SystemInfo si;
+    private static volatile boolean updateReady;
+    public static boolean isUpdateReady() { return updateReady; }
 
     public static void main(String[] args) {
 
@@ -101,11 +103,22 @@ public class App {
                     Init.initGlobalFont();
                     mainFrame.setContentPane(MainWindow.getInstance().getMainPanel());
                     MainWindow.getInstance().init();
+                    com.luoboduner.moo.info.ui.form.OverviewForm.init();
                     Init.initAllTab();
                     Init.initOthers();
                     mainFrame.remove(loadingPanel);
                     mainFrame.revalidate();
                     mainFrame.repaint();
+                    updateReady = true;
+                    SwingUtilities.invokeLater(() -> {
+                        try { com.luoboduner.moo.info.update.InfoRestartUpdate.markReady(); }
+                        catch (Exception e) {
+                            log.error("MooInfo update readiness could not be verified", e);
+                            if (System.getenv("MOOINFO_OTA_UPDATE_STAGE") != null) System.exit(1);
+                        }
+                        Thread.ofVirtual().name("mooinfo-update-cleanup").start(
+                                com.luoboduner.moo.info.util.UpdateDownloadManager.getInstance()::cleanupIfIdle);
+                    });
                 });
             });
         });

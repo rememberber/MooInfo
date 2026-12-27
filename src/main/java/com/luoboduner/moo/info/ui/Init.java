@@ -157,7 +157,7 @@ public class Init {
     public static void initAllTab() {
         // Form UI must be touched on the EDT; schedule each init asynchronously so
         // one slow tab does not block others from being queued.
-        scheduleFormInit(OverviewForm::init);
+        // Overview was initialized before recording update readiness.
         scheduleFormInit(DetailForm::init);
         scheduleFormInit(MemoryForm::init);
         scheduleFormInit(CpuForm::init);
@@ -167,6 +167,15 @@ public class Init {
         scheduleFormInit(ProcessesForm::init);
         scheduleFormInit(DiskForm::init);
         scheduleFormInit(PowerSourceForm::init);
+
+        ScheduledThreadPoolExecutor cleanupExecutor = new ScheduledThreadPoolExecutor(1, r -> {
+            Thread thread = new Thread(r, "mooinfo-update-cleanup");
+            thread.setDaemon(true);
+            return thread;
+        });
+        cleanupExecutor.scheduleWithFixedDelay(
+                com.luoboduner.moo.info.util.UpdateDownloadManager.getInstance()::cleanupIfIdle,
+                24, 24, TimeUnit.HOURS);
 
         // Check for updates shortly after startup, then hourly (aligned with MooTool)
         if (App.config.isAutoCheckUpdate()) {
