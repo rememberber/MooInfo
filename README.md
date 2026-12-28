@@ -1,89 +1,129 @@
-# MooInfo
-![logo](assets/windows/MooInfo.ico)
+<div align="center">
+  <img src="assets/linux/MooInfo.png" alt="MooInfo logo" width="96">
+  <h1>MooInfo</h1>
+  <p>Lightweight, read-only system information and monitoring for Windows, macOS and Linux.</p>
+</div>
 
-Visual implementation of OSHI, to view information about the system and hardware.
+<p align="center">
+  English · <a href="README.zh-CN.md">简体中文</a>
+</p>
 
-MooInfo Classic is a lightweight, read-only local system information and monitoring tool built with Java, OSHI, Swing and FlatLaf. It does not run a background service, upload hardware data, clean disks, or terminate processes.
+[![Latest release](https://img.shields.io/github/v/release/rememberber/MooInfo)](https://github.com/rememberber/MooInfo/releases/latest) [![CI](https://github.com/rememberber/MooInfo/actions/workflows/check.yml/badge.svg)](https://github.com/rememberber/MooInfo/actions/workflows/check.yml) [![MIT license](https://img.shields.io/badge/license-MIT-blue)](LICENSE) ![Java 25](https://img.shields.io/badge/Java-25-orange)
 
-### New in 1.2.1
+MooInfo Classic helps you understand your computer at a glance. Built with Java, OSHI, Swing and FlatLaf, it brings live resource metrics, hardware details and privacy-conscious diagnostics together in a native desktop application. No account, background service or cloud upload of hardware data is required.
 
-- FlatLaf macOS Dark is the default theme for new profiles; automatic update checks and verified silent downloads are enabled. Existing preferences remain unchanged.
+![Dark dashboard with synthetic demo data](screenshot/dashboard_1.2.0_dark_demo.png)
 
-### New in 1.2.0
+*Dashboard shown with synthetic demo data from 1.2.0; the same layout is retained in 1.2.1.*
 
-- **Classic Overview + Dashboard**: retain the original overview, navigate 11 grouped views with a compact collapsible sidebar, and see live CPU, memory, storage, network and top-process readings.
-- **Accurate, lightweight monitoring**: only the visible page samples; pause, manual refresh and minimized-window suspension are available. Counter resets, device changes and unsupported values are handled explicitly. Dashboard trends are in memory only.
-- **Hardware and diagnostics**: CPU/core classes where reliably supported, memory and swap, physical disks / APFS shared containers / volumes, interface traffic and local proxy indicators, searchable/sortable processes, USB tree, and battery status (desktop systems show an empty state). Hardware and platform limitations are labelled unavailable rather than guessed.
-- **Privacy by default**: environment values and sensitive identifiers are concealed; the diagnostic report previews an allowlisted, redacted snapshot and supports copying or explicit local saving as Markdown, JSON or CSV.
-- **Appearance**: English and simplified Chinese (Settings → Language; restart to apply), light/dark themes, compact layouts, remembered window size, Cmd/Ctrl+1–9 navigation, Cmd/Ctrl+R refresh, Cmd/Ctrl+B sidebar, Cmd/Ctrl+Shift+P pause.
-- **Secure updating**: the signed restart update flow and rollback remain unchanged; package checks and native UI regression cover Linux (Xvfb), macOS and Windows in CI.
+## Download and install
 
-The latest stable release is available on the [Releases page](https://github.com/rememberber/MooInfo/releases). Platform-specific hardware capabilities depend on OSHI and OS permissions; no elevated access is required.
-## Supported platforms
-![Windows](https://img.shields.io/badge/Windows-0078D6?style=for-the-badge&logo=windows&logoColor=A8E4A0)
-![Linux](https://img.shields.io/badge/Linux-FCC624?style=for-the-badge&logo=linux&logoColor=black)
-![macOS](https://img.shields.io/badge/mac%20os-000000?style=for-the-badge&logo=macos&logoColor=black)
+**Current stable: [1.2.1](https://github.com/rememberber/MooInfo/releases/tag/v1.2.1).** Official native packages include the Temurin 25 runtime. You do not need to install Java separately to use them.
 
-## Screenshot
+| Platform | Recommended installer | Other official formats |
+| --- | --- | --- |
+| macOS · Apple Silicon (M-series) | [DMG](https://github.com/rememberber/MooInfo/releases/download/v1.2.1/MooInfo-1.2.1-mac-apple-silicon.dmg) | [PKG](https://github.com/rememberber/MooInfo/releases/download/v1.2.1/MooInfo-1.2.1-mac-apple-silicon.pkg) · [TAR.GZ](https://github.com/rememberber/MooInfo/releases/download/v1.2.1/MooInfo-1.2.1-mac-apple-silicon.tar.gz) |
+| macOS · Intel (x64) | [DMG](https://github.com/rememberber/MooInfo/releases/download/v1.2.1/MooInfo-1.2.1-mac-intel.dmg) | [PKG](https://github.com/rememberber/MooInfo/releases/download/v1.2.1/MooInfo-1.2.1-mac-intel.pkg) · [TAR.GZ](https://github.com/rememberber/MooInfo/releases/download/v1.2.1/MooInfo-1.2.1-mac-intel.tar.gz) |
+| Windows · x64 | [EXE](https://github.com/rememberber/MooInfo/releases/download/v1.2.1/MooInfo-1.2.1-windows-x64.exe) | [MSI](https://github.com/rememberber/MooInfo/releases/download/v1.2.1/MooInfo-1.2.1-windows-x64.msi) · [Portable ZIP](https://github.com/rememberber/MooInfo/releases/download/v1.2.1/MooInfo-1.2.1-windows-x64.zip) |
+| Linux · x64 | [DEB](https://github.com/rememberber/MooInfo/releases/download/v1.2.1/MooInfo-1.2.1-linux-x64.deb) · [RPM](https://github.com/rememberber/MooInfo/releases/download/v1.2.1/MooInfo-1.2.1-linux-x64-64.rpm) | [Portable TAR.GZ](https://github.com/rememberber/MooInfo/releases/download/v1.2.1/MooInfo-1.2.1-linux-x64.tar.gz) |
 
-MooInfo 1.2.0 dashboard (synthetic demo data, not a real machine or user profile):
+- **macOS:** open the DMG and drag `MooInfo.app` into Applications. Launch the installed application, not the copy mounted in the DMG. If macOS shows a security prompt, follow its normal security controls and proceed only if you trust the official download.
+- **Windows:** run the EXE or MSI; alternatively extract the complete portable ZIP to a user-writable folder and launch the bundled MooInfo executable.
+- **Linux:** install the DEB/RPM with your distribution's package manager, or extract the complete portable TAR.GZ to a user-writable folder and launch MooInfo. A graphical desktop is required.
 
-![Dashboard dark](screenshot/dashboard_1.2.0_dark_demo.png)
-![Dashboard light, simplified Chinese](screenshot/dashboard_1.2.0_light_zh_demo.png)
+The download table lists architectures for which we publish packages, not every architecture supported by the underlying libraries. Hardware capabilities vary with operating system and permissions. Elevated access is not required for normal monitoring.
 
-Classic screenshots from previous versions are retained below for reference.
+See [all GitHub releases](https://github.com/rememberber/MooInfo/releases) for release notes, asset SHA-256 digests and older versions. Files named `restart-update-*.zip` (with the product/version prefix) and the signed update manifest are for the integrated updater, not the normal installation path. The [Gitee releases page](https://gitee.com/zhoubochina/MooInfo/releases) is a historical mirror and may lag GitHub; use GitHub for current supported installers.
 
-![Overview](screenshot/overview_mac.png)
-![CPU](screenshot/cpu_mac.png)
-![Memory](screenshot/memory_mac.png)
-![Detail](screenshot/detail_mac.png)
-![Network](screenshot/network_mac.png)
-![Power](screenshot/power_mac.png)
-![Processes](screenshot/processes_mac.png)
-![Storage](screenshot/storage_mac.png)
-![Variables](screenshot/variables_mac.png)
-![USB](screenshot/usb_windows.png)
+## What you can do
 
-More themes:
+| Feature | What it shows or does |
+| --- | --- |
+| Overview and Dashboard | Original system overview plus real-time CPU, memory, storage, network and top-process readings; 60-second trend history held only in memory. |
+| Hardware and resources | CPU/core classes when reliably available, physical memory and swap, storage devices and mounted volumes (including APFS shared containers), and network interface traffic/local proxy indicators. |
+| Processes and devices | Searchable, sortable process list, USB device tree and battery status. MooInfo does not terminate processes or clean disks. |
+| Privacy-conscious diagnostics | Sensitive identifiers and environment values are concealed by default. Preview an allowlisted, redacted report; copy it or explicitly save it as Markdown, JSON or CSV. |
+| Lightweight monitoring | Only the visible monitor page samples, with manual refresh, pause and suspension when minimized. Unsupported measurements are marked unavailable, not guessed. |
+| Personalization | Eleven grouped views, collapsible sidebar, remembered window size, light/dark themes, English and Simplified Chinese. |
 
-![Theme](screenshot/theme_windows.png)
+### First use
 
-[More Screenshot on Windows](screenshot/)
-## Download
-[https://github.com/rememberber/MooInfo/releases](https://github.com/rememberber/MooInfo/releases)  
-[https://gitee.com/zhoubochina/MooInfo/releases](https://gitee.com/zhoubochina/MooInfo/releases)  
+1. Open **Overview** for static system information, or **Dashboard** for live metrics.
+2. Use the grouped sidebar to inspect CPU, memory, storage, network, processes, USB devices, power or environment variables.
+3. Pause or refresh measurements when needed; use the Dashboard's **Report** button to preview a redacted diagnostic snapshot before copying or saving it.
+4. Adjust the appearance, language and updater preferences in Settings. Language changes take effect after restart.
 
-## Thanks to
-[FlatLaf](https://github.com/JFormDesigner/FlatLaf)  
-[oshi](https://github.com/oshi/oshi)  
-[Hutool](http://hutool.cn/)  
-[iconfont](https://www.iconfont.cn/)  
+The default appearance for new profiles is **FlatLaf macOS Dark**. Existing saved preferences remain unchanged. Useful shortcuts: Cmd/Ctrl+1–9 to navigate, Cmd/Ctrl+R to refresh, Cmd/Ctrl+B to toggle the sidebar, and Cmd/Ctrl+Shift+P to pause.
 
-## Development considerations
-Build with **JDK 25** and Maven; set IntelliJ IDEA's Project SDK and language level to **25**.
-Run `mvn clean test` to compile and test the project. Run `python3 scripts/native_ui_smoke.py` on a native display (or Xvfb on Linux) for isolated real Swing light/dark regression; it uses disposable profiles, disables updates, and checks all 11 pages without modifying installed apps.
+![Light dashboard in Simplified Chinese with synthetic demo data](screenshot/dashboard_1.2.0_light_zh_demo.png)
 
+*Light theme, Simplified Chinese; synthetic 1.2.0 dashboard. Older screenshots are retained in the repository as historical files, not current UI references.*
 
-Installer builds bundle Temurin 25, prepared by `scripts/prepare_jdks.py`.
-Temurin 25 no longer ships `jmods` inside the JDK archive, so the script also downloads the matching jmods package. JavaPackager needs that directory to build the bundled runtime.
-If you previously prepared JDK 21, or a JDK 25 cache without `jmods`, refresh it before packaging:
+## Privacy and limitations
+
+System/hardware monitoring is local and read-only. The app does not upload hardware readings or run an external monitoring service. Update checks and package downloads contact GitHub when enabled. Diagnostic reports are created locally on your request; review the preview before sharing any exported report.
+
+Battery details may be unavailable on desktops; CPU core classes, sensors, storage and other information depend on OSHI, the operating system and access permissions. The app reports unavailable values rather than inventing them.
+
+## Updates and recovery
+
+Automatic update checks and verified silent downloads are enabled by default for new profiles in **1.2.1**; existing preferences stay unchanged. You can change either option in Settings. When enabled, the app checks shortly after startup and hourly while running.
+
+The signed restart updater (introduced in **1.1.7**) verifies the independently signed MooInfo Ed25519 manifest and SHA-256 of the matching native update archive before offering **Restart and update**. Installation requires your explicit confirmation; no unattended restart is forced.
+
+| Installation layout | Update behavior |
+| --- | --- |
+| Writable, normally installed original macOS app bundle with bundled Java | Verified replacement, restart and readiness-based rollback; native codesign is checked. |
+| Official user-writable portable Windows/Linux directory with bundled Java | Verified replacement, restart and readiness-based rollback. |
+| Installer/system-managed or non-writable location, development/IDE launch | Manual official installation rather than self-replacement. |
+
+macOS ad-hoc code signing is distinct from Apple Developer ID signing and notarization; the updater does not bypass Gatekeeper or the operating system's security checks. The previous app is retained for seven days after confirmed successful startup; uncertain recovery data is preserved. Settings are backed up and changed settings are never silently overwritten.
+
+If you are on **1.1.6 or earlier**, install a current official package manually once (1.1.7 was the first signed-channel version). Do not download the internal updater archive manually. For supported layouts, verification, cleanup and recovery, see [Restart update and recovery](RESTART_UPDATE.md).
+
+### Release highlights
+
+- **1.2.1:** FlatLaf macOS Dark and both update preferences are enabled as defaults for new profiles; existing choices and explicit restart confirmation are preserved.
+- **1.2.0:** Dashboard, grouped sidebar, local diagnostic reports, privacy defaults, live sampling improvements, compact layouts, light/dark themes and bilingual UI.
+- **1.1.7:** independently signed restart updates with backup, readiness verification, rollback and bounded cleanup.
+
+Full release history is on [GitHub Releases](https://github.com/rememberber/MooInfo/releases).
+
+## Development
+
+The source build (unlike the installed app) requires **JDK 25**, Maven and Python 3 for scripts. Set IntelliJ IDEA's Project SDK and language level to 25. If working on Swing Designer forms, use the [IDE GUI Designer configuration](assets/material/gui_build.png). To launch from the IDE, run `com.luoboduner.moo.info.App` (its `main` method) on a graphical desktop. An IDE launch is not eligible for restart replacement; use a disposable profile for sensitive testing.
 
 ```sh
-python3 scripts/prepare_jdks.py --targets all --force
+mvn -B -ntp -Djava.awt.headless=true test
+python3 -m unittest discover -s scripts -t .
 ```
 
-You can replace `all` with `mac-arm64`, `mac-x64`, `windows-x64`, or `linux-x64` for a single target.
+Compile and run the native Swing UI regression with a disposable profile on a graphical desktop (no installed app or profile is modified; updates are disabled by the test):
 
-Before your first start, **set the IntelliJ IDEA as below**, then **maven clean**:
-![considerations](assets/material/gui_build.png)
+```sh
+python3 scripts/native_ui_smoke.py
+```
 
-### Secure restart updates (from 1.1.7)
+On Linux, run the same command under Xvfb if required. The [check workflow](.github/workflows/check.yml) exercises Linux, macOS and Windows.
 
-For new profiles, the default theme is **Flat macOS Dark**; automatic update checks and silent verified downloads are both enabled by default. Saved preferences are preserved. MooInfo checks the latest published stable release shortly after startup and hourly when enabled. With automatic download enabled, it verifies the product-specific Ed25519 manifest and SHA-256 of the exact native update package before displaying **Restart and update**. Installation still needs your confirmation.
+Native packaging requires the matching platform toolchain. For example, on Apple Silicon macOS:
 
-- macOS: a writable, normally installed `MooInfo.app` can restart and replace itself without an Apple Developer ID certificate; the native bundle is also checked with macOS codesign.
-- Windows/Linux: official standalone portable directories with the bundled Java runtime can restart-update. System-managed installations (e.g. Program Files or DEB/RPM) use the official installer manually.
-- Settings are backed up after the old process exits. Successful updates retain the previous application for seven days; an unconfirmed recovery is never automatically removed. The updater does not forcibly kill an app or overwrite changed settings.
-- For 1.1.6 and older, install 1.1.7 manually once to enter the new signed update channel.
+```sh
+python3 scripts/prepare_jdks.py --targets mac-arm64
+mvn -B -ntp clean package -Pmac-apple-silicon
+```
 
-See [restart update and recovery](RESTART_UPDATE.md) for supported installation layouts, release preparation and recovery steps.
+| Native platform | JDK preparation target | Maven profile |
+| --- | --- | --- |
+| macOS Apple Silicon | `mac-arm64` | `mac-apple-silicon` |
+| macOS Intel | `mac-x64` | `mac-intel` |
+| Windows x64 | `windows-x64` | `windows-x64` |
+| Linux x64 | `linux-x64` | `linux-x64` |
+
+The preparation script downloads the matching Temurin 25 JDK and separate jmods package for JavaPackager. Use `--force` to refresh an invalid or stale cache, rather than routinely redownloading all targets. See [native installer workflow](.github/workflows/build-installers.yml) for platform packaging and verification; release signing is documented in [RESTART_UPDATE.md](RESTART_UPDATE.md).
+
+## Support and license
+
+Report a bug using [GitHub Issues](https://github.com/rememberber/MooInfo/issues), with the MooInfo version, OS/architecture, steps to reproduce and a reviewed redacted report or screenshot if helpful. Do not post raw environment values, private identifiers, credentials or other sensitive information.
+
+MooInfo is released under the [MIT license](LICENSE). Thanks to [OSHI](https://github.com/oshi/oshi), [FlatLaf](https://github.com/JFormDesigner/FlatLaf), [Hutool](https://hutool.cn/) and [iconfont](https://www.iconfont.cn/).
