@@ -1,6 +1,6 @@
 package com.luoboduner.moo.info.util;
 
-import com.luoboduner.moo.info.App;
+import com.formdev.flatlaf.FlatLaf;
 import lombok.extern.slf4j.Slf4j;
 
 import java.awt.*;
@@ -55,11 +55,6 @@ public class UIUtil {
      * @return
      */
     public static boolean isDarkLaf() {
-        return "Darcula".equals(App.config.getTheme())
-                || "Darcula(Recommended)".equals(App.config.getTheme())
-                || "Flat Dark".equals(App.config.getTheme())
-                || "Flat Darcula".equals(App.config.getTheme())
-                || "Dark purple".equals(App.config.getTheme())
-                || "Flat Darcula(Recommended)".equals(App.config.getTheme());
+        return FlatLaf.isLafDark();
     }
 }

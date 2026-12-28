@@ -19,7 +19,7 @@ import xml.etree.ElementTree as ET
 
 ROOT = Path(__file__).resolve().parents[1]
 MAIN = "com.luoboduner.moo.info.ui.form.InfoNativeUiSmoke"
-THEMES = {"light": "Flat Light", "dark": "Flat Dark"}
+THEMES = {"light": "Flat Light", "dark": "Flat macOS Dark"}
 MARKER = "MOOINFO_NATIVE_UI_FIXTURE"
 SAFE_LINE = re.compile(r"^MOOINFO_UI_SMOKE_(?:OK|FAIL) [A-Za-z0-9_.=, -]+$")
 

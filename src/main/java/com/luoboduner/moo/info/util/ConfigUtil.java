@@ -8,6 +8,11 @@ package com.luoboduner.moo.info.util;
  */
 public class ConfigUtil extends ConfigBaseUtil {
 
+    // Fallbacks apply only to missing settings; never overwrite saved choices.
+    private static final String DEFAULT_THEME = "Flat macOS Dark";
+    private static final boolean DEFAULT_AUTO_CHECK_UPDATE = true;
+    private static final boolean DEFAULT_AUTO_DOWNLOAD_UPDATE = true;
+
     private static final ConfigUtil configUtil = new ConfigUtil();
 
     public static ConfigUtil getInstance() {
@@ -35,7 +40,7 @@ public class ConfigUtil extends ConfigBaseUtil {
     private int fontSize;
 
     public boolean isAutoCheckUpdate() {
-        return setting.getBool("autoCheckUpdate", "setting.common", true);
+        return setting.getBool("autoCheckUpdate", "setting.common", DEFAULT_AUTO_CHECK_UPDATE);
     }
 
     public void setAutoCheckUpdate(boolean autoCheckUpdate) {
@@ -43,7 +48,7 @@ public class ConfigUtil extends ConfigBaseUtil {
     }
 
     public boolean isAutoDownloadUpdate() {
-        return setting.getBool("autoDownloadUpdate", "setting.common", true);
+        return setting.getBool("autoDownloadUpdate", "setting.common", DEFAULT_AUTO_DOWNLOAD_UPDATE);
     }
 
     public void setAutoDownloadUpdate(boolean autoDownloadUpdate) {
@@ -75,7 +80,7 @@ public class ConfigUtil extends ConfigBaseUtil {
     }
 
     public String getTheme() {
-        return setting.getStr("theme", "setting.appearance", "Dark purple");
+        return setting.getStr("theme", "setting.appearance", DEFAULT_THEME);
     }
 
     public void setTheme(String theme) {

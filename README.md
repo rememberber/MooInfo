@@ -5,6 +5,10 @@ Visual implementation of OSHI, to view information about the system and hardware
 
 MooInfo Classic is a lightweight, read-only local system information and monitoring tool built with Java, OSHI, Swing and FlatLaf. It does not run a background service, upload hardware data, clean disks, or terminate processes.
 
+### New in 1.2.1
+
+- FlatLaf macOS Dark is the default theme for new profiles; automatic update checks and verified silent downloads are enabled. Existing preferences remain unchanged.
+
 ### New in 1.2.0
 
 - **Classic Overview + Dashboard**: retain the original overview, navigate 11 grouped views with a compact collapsible sidebar, and see live CPU, memory, storage, network and top-process readings.
@@ -75,7 +79,7 @@ Before your first start, **set the IntelliJ IDEA as below**, then **maven clean*
 
 ### Secure restart updates (from 1.1.7)
 
-MooInfo checks the latest published stable release shortly after startup and hourly when enabled. With automatic download enabled, it verifies the product-specific Ed25519 manifest and SHA-256 of the exact native update package before displaying **Restart and update**. Installation still needs your confirmation.
+For new profiles, the default theme is **Flat macOS Dark**; automatic update checks and silent verified downloads are both enabled by default. Saved preferences are preserved. MooInfo checks the latest published stable release shortly after startup and hourly when enabled. With automatic download enabled, it verifies the product-specific Ed25519 manifest and SHA-256 of the exact native update package before displaying **Restart and update**. Installation still needs your confirmation.
 
 - macOS: a writable, normally installed `MooInfo.app` can restart and replace itself without an Apple Developer ID certificate; the native bundle is also checked with macOS codesign.
 - Windows/Linux: official standalone portable directories with the bundled Java runtime can restart-update. System-managed installations (e.g. Program Files or DEB/RPM) use the official installer manually.

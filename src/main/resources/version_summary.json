@@ -1,5 +1,5 @@
 {
-  "currentVersion": "1.2.0",
+  "currentVersion": "1.2.1",
   "versionIndex": {
     "0.0.0": "0",
     "1.0.0": "1",
@@ -11,7 +11,8 @@
     "1.1.5": "7",
     "1.1.6": "8",
     "1.1.7": "9",
-    "1.2.0": "10"
+    "1.2.0": "10",
+    "1.2.1": "11"
   },
   "versionDetailList": [
     {
@@ -68,6 +69,11 @@
       "version": "1.2.0",
       "title": "MooInfo Classic — live monitoring and diagnostics",
       "log": "● Preserve the classic Overview; add a grouped sidebar and live local dashboard.\n● Improve accuracy, visibility-aware sampling, compact layouts and read-only diagnostics.\n● Improve CPU, memory, storage, network, process, device and power views.\n● Protect sensitive values and provide local redacted system reports.\n● Add English/Chinese UI, native regression and preserve secure restart updates.\n"
+    },
+    {
+      "version": "1.2.1",
+      "title": "Default macOS Dark theme and automatic update preferences",
+      "log": "● Use FlatLaf macOS Dark for new profiles.\n● Keep automatic update checks and signed silent downloads enabled by default.\n● Preserve saved user preferences; restart installation still requires confirmation.\n● Verify dark-theme detection, fresh defaults and persisted preferences with isolated regressions.\n"
     }
   ]
 }

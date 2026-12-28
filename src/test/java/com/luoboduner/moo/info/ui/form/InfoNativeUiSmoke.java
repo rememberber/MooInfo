@@ -90,7 +90,7 @@ public final class InfoNativeUiSmoke {
         require(frame != null && edt(frame::isShowing), "main_frame_not_showing");
         require(edt(UIUtil::isDarkLaf) == dark, "theme_not_applied");
         require(edt(() -> UIManager.getLookAndFeel().getClass().getSimpleName())
-                .equals(dark ? "FlatDarkLaf" : "FlatLightLaf"), "actual_look_and_feel");
+                .equals(dark ? "FlatMacDarkLaf" : "FlatLightLaf"), "actual_look_and_feel");
         require(edt(() -> shell.getTabbedPane().getTabCount()) == PAGES.size(), "missing_pages");
 
         edt(() -> { frame.setExtendedState(JFrame.NORMAL); frame.setSize(720, 480); frame.validate(); return null; });
