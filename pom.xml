@@ -6,7 +6,7 @@
 
     <groupId>com.luoboduner.moo.info</groupId>
     <artifactId>MooInfo</artifactId>
-    <version>1.2.1</version>
+    <version>1.2.2</version>
     <packaging>jar</packaging>
 
     <name>MooInfo</name>
@@ -36,9 +36,9 @@
         <junit-jupiter.version>6.1.3</junit-jupiter.version>
         <commons-lang3.version>3.22.0</commons-lang3.version>
         <guava.version>33.8.0-jre</guava.version>
-        <flatlaf.version>3.8</flatlaf.version>
-        <flatlaf-extras.version>3.8</flatlaf-extras.version>
-        <flatlaf-intellij-themes.version>3.8</flatlaf-intellij-themes.version>
+        <flatlaf.version>3.8.1</flatlaf.version>
+        <flatlaf-extras.version>3.8.1</flatlaf-extras.version>
+        <flatlaf-intellij-themes.version>3.8.1</flatlaf-intellij-themes.version>
         <hutool-all.version>5.8.48</hutool-all.version>
         <fastjson.version>2.0.67</fastjson.version>
         <oshi-core.version>7.9.1</oshi-core.version>

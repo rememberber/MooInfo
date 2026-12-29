@@ -1,5 +1,5 @@
 {
-  "currentVersion": "1.2.1",
+  "currentVersion": "1.2.2",
   "versionIndex": {
     "0.0.0": "0",
     "1.0.0": "1",
@@ -12,7 +12,8 @@
     "1.1.6": "8",
     "1.1.7": "9",
     "1.2.0": "10",
-    "1.2.1": "11"
+    "1.2.1": "11",
+    "1.2.2": "12"
   },
   "versionDetailList": [
     {
@@ -74,6 +75,11 @@
       "version": "1.2.1",
       "title": "Default macOS Dark theme and automatic update preferences",
       "log": "● Use FlatLaf macOS Dark for new profiles.\n● Keep automatic update checks and signed silent downloads enabled by default.\n● Preserve saved user preferences; restart installation still requires confirmation.\n● Verify dark-theme detection, fresh defaults and persisted preferences with isolated regressions.\n"
+    },
+    {
+      "version": "1.2.2",
+      "title": "FlatLaf 3.8.1 maintenance update / FlatLaf 3.8.1 维护更新",
+      "log": "● Update FlatLaf core, extras and IntelliJ themes to 3.8.1. / 将 FlatLaf 核心、扩展及 IntelliJ 主题升级至 3.8.1。\n● Include upstream CJK font, toolbar, tab repainting, native-library stability and older Linux compatibility fixes. / 纳入上游中日韩字体、工具栏、标签页重绘、原生库稳定性及旧版 Linux 兼容性修复。\n● Preserve the existing layout, macOS Dark default and signed automatic-update preferences. / 保持现有布局、macOS Dark 默认主题和签名自动更新设置。\n"
     }
   ]
 }
