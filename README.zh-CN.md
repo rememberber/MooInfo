@@ -14,18 +14,18 @@ MooInfo Classic 基于 Java、OSHI、Swing 和 FlatLaf，将实时资源指标�
 
 ![深色实时仪表盘，模拟演示数据](screenshot/dashboard_1.2.0_dark_demo.png)
 
-*图为 1.2.0 使用模拟数据的仪表盘，1.2.1 保留相同布局。*
+*图为 1.2.0 使用模拟数据的仪表盘，1.2.2 保留相同布局。*
 
 ## 下载与安装
 
-**当前稳定版：[1.2.1](https://github.com/rememberber/MooInfo/releases/tag/v1.2.1)。** 官方原生安装包已内置 Temurin 25 运行时，普通用户无需单独安装 Java。
+**当前稳定版：[1.2.2](https://github.com/rememberber/MooInfo/releases/tag/v1.2.2)。** 官方原生安装包已内置 Temurin 25 运行时，普通用户无需单独安装 Java。
 
 | 平台 | 推荐安装包 | 其他官方格式 |
 | --- | --- | --- |
-| macOS · Apple Silicon（M 系列） | [DMG](https://github.com/rememberber/MooInfo/releases/download/v1.2.1/MooInfo-1.2.1-mac-apple-silicon.dmg) | [PKG](https://github.com/rememberber/MooInfo/releases/download/v1.2.1/MooInfo-1.2.1-mac-apple-silicon.pkg) · [TAR.GZ](https://github.com/rememberber/MooInfo/releases/download/v1.2.1/MooInfo-1.2.1-mac-apple-silicon.tar.gz) |
-| macOS · Intel（x64） | [DMG](https://github.com/rememberber/MooInfo/releases/download/v1.2.1/MooInfo-1.2.1-mac-intel.dmg) | [PKG](https://github.com/rememberber/MooInfo/releases/download/v1.2.1/MooInfo-1.2.1-mac-intel.pkg) · [TAR.GZ](https://github.com/rememberber/MooInfo/releases/download/v1.2.1/MooInfo-1.2.1-mac-intel.tar.gz) |
-| Windows · x64 | [EXE](https://github.com/rememberber/MooInfo/releases/download/v1.2.1/MooInfo-1.2.1-windows-x64.exe) | [MSI](https://github.com/rememberber/MooInfo/releases/download/v1.2.1/MooInfo-1.2.1-windows-x64.msi) · [便携版 ZIP](https://github.com/rememberber/MooInfo/releases/download/v1.2.1/MooInfo-1.2.1-windows-x64.zip) |
-| Linux · x64 | [DEB](https://github.com/rememberber/MooInfo/releases/download/v1.2.1/MooInfo-1.2.1-linux-x64.deb) · [RPM](https://github.com/rememberber/MooInfo/releases/download/v1.2.1/MooInfo-1.2.1-linux-x64-64.rpm) | [便携版 TAR.GZ](https://github.com/rememberber/MooInfo/releases/download/v1.2.1/MooInfo-1.2.1-linux-x64.tar.gz) |
+| macOS · Apple Silicon（M 系列） | [DMG](https://github.com/rememberber/MooInfo/releases/download/v1.2.2/MooInfo-1.2.2-mac-apple-silicon.dmg) | [PKG](https://github.com/rememberber/MooInfo/releases/download/v1.2.2/MooInfo-1.2.2-mac-apple-silicon.pkg) · [TAR.GZ](https://github.com/rememberber/MooInfo/releases/download/v1.2.2/MooInfo-1.2.2-mac-apple-silicon.tar.gz) |
+| macOS · Intel（x64） | [DMG](https://github.com/rememberber/MooInfo/releases/download/v1.2.2/MooInfo-1.2.2-mac-intel.dmg) | [PKG](https://github.com/rememberber/MooInfo/releases/download/v1.2.2/MooInfo-1.2.2-mac-intel.pkg) · [TAR.GZ](https://github.com/rememberber/MooInfo/releases/download/v1.2.2/MooInfo-1.2.2-mac-intel.tar.gz) |
+| Windows · x64 | [EXE](https://github.com/rememberber/MooInfo/releases/download/v1.2.2/MooInfo-1.2.2-windows-x64.exe) | [MSI](https://github.com/rememberber/MooInfo/releases/download/v1.2.2/MooInfo-1.2.2-windows-x64.msi) · [便携版 ZIP](https://github.com/rememberber/MooInfo/releases/download/v1.2.2/MooInfo-1.2.2-windows-x64.zip) |
+| Linux · x64 | [DEB](https://github.com/rememberber/MooInfo/releases/download/v1.2.2/MooInfo-1.2.2-linux-x64.deb) · [RPM](https://github.com/rememberber/MooInfo/releases/download/v1.2.2/MooInfo-1.2.2-linux-x64-64.rpm) | [便携版 TAR.GZ](https://github.com/rememberber/MooInfo/releases/download/v1.2.2/MooInfo-1.2.2-linux-x64.tar.gz) |
 
 - **macOS：** 打开 DMG，将 `MooInfo.app` 拖入 Applications（应用程序），再启动安装后的应用，不要直接运行 DMG 内的副本。如果系统提示安全警告，请遵循 macOS 正常安全流程，仅在确认信任官方来源后继续。
 - **Windows：** 运行 EXE 或 MSI；也可以将完整便携版 ZIP 解压到当前用户可写的目录，运行其中的 MooInfo 可执行文件。
@@ -83,6 +83,7 @@ macOS 的 ad-hoc 代码签名不等于 Apple Developer ID 签名和公证，更�
 
 ### 版本亮点
 
+- **1.2.2：** FlatLaf 核心、扩展及 IntelliJ 主题统一升级至 3.8.1，纳入中日韩字体、工具栏、重绘与原生库修复，保持原有界面及自动更新默认设置。
 - **1.2.1：** 新配置默认使用 FlatLaf macOS Dark，默认开启自动检查和静默下载，保留已有设置，重启安装仍需确认。
 - **1.2.0：** 实时仪表盘、分组侧栏、本地诊断报告、隐私默认设置、采样优化、紧凑布局、深浅主题和双语界面。
 - **1.1.7：** 独立签名的重启更新、配置备份、启动就绪检查、回滚及有界清理。

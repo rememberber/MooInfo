@@ -14,18 +14,18 @@ MooInfo Classic helps you understand your computer at a glance. Built with Java,
 
 ![Dark dashboard with synthetic demo data](screenshot/dashboard_1.2.0_dark_demo.png)
 
-*Dashboard shown with synthetic demo data from 1.2.0; the same layout is retained in 1.2.1.*
+*Dashboard shown with synthetic demo data from 1.2.0; the same layout is retained in 1.2.2.*
 
 ## Download and install
 
-**Current stable: [1.2.1](https://github.com/rememberber/MooInfo/releases/tag/v1.2.1).** Official native packages include the Temurin 25 runtime. You do not need to install Java separately to use them.
+**Current stable: [1.2.2](https://github.com/rememberber/MooInfo/releases/tag/v1.2.2).** Official native packages include the Temurin 25 runtime. You do not need to install Java separately to use them.
 
 | Platform | Recommended installer | Other official formats |
 | --- | --- | --- |
-| macOS · Apple Silicon (M-series) | [DMG](https://github.com/rememberber/MooInfo/releases/download/v1.2.1/MooInfo-1.2.1-mac-apple-silicon.dmg) | [PKG](https://github.com/rememberber/MooInfo/releases/download/v1.2.1/MooInfo-1.2.1-mac-apple-silicon.pkg) · [TAR.GZ](https://github.com/rememberber/MooInfo/releases/download/v1.2.1/MooInfo-1.2.1-mac-apple-silicon.tar.gz) |
-| macOS · Intel (x64) | [DMG](https://github.com/rememberber/MooInfo/releases/download/v1.2.1/MooInfo-1.2.1-mac-intel.dmg) | [PKG](https://github.com/rememberber/MooInfo/releases/download/v1.2.1/MooInfo-1.2.1-mac-intel.pkg) · [TAR.GZ](https://github.com/rememberber/MooInfo/releases/download/v1.2.1/MooInfo-1.2.1-mac-intel.tar.gz) |
-| Windows · x64 | [EXE](https://github.com/rememberber/MooInfo/releases/download/v1.2.1/MooInfo-1.2.1-windows-x64.exe) | [MSI](https://github.com/rememberber/MooInfo/releases/download/v1.2.1/MooInfo-1.2.1-windows-x64.msi) · [Portable ZIP](https://github.com/rememberber/MooInfo/releases/download/v1.2.1/MooInfo-1.2.1-windows-x64.zip) |
-| Linux · x64 | [DEB](https://github.com/rememberber/MooInfo/releases/download/v1.2.1/MooInfo-1.2.1-linux-x64.deb) · [RPM](https://github.com/rememberber/MooInfo/releases/download/v1.2.1/MooInfo-1.2.1-linux-x64-64.rpm) | [Portable TAR.GZ](https://github.com/rememberber/MooInfo/releases/download/v1.2.1/MooInfo-1.2.1-linux-x64.tar.gz) |
+| macOS · Apple Silicon (M-series) | [DMG](https://github.com/rememberber/MooInfo/releases/download/v1.2.2/MooInfo-1.2.2-mac-apple-silicon.dmg) | [PKG](https://github.com/rememberber/MooInfo/releases/download/v1.2.2/MooInfo-1.2.2-mac-apple-silicon.pkg) · [TAR.GZ](https://github.com/rememberber/MooInfo/releases/download/v1.2.2/MooInfo-1.2.2-mac-apple-silicon.tar.gz) |
+| macOS · Intel (x64) | [DMG](https://github.com/rememberber/MooInfo/releases/download/v1.2.2/MooInfo-1.2.2-mac-intel.dmg) | [PKG](https://github.com/rememberber/MooInfo/releases/download/v1.2.2/MooInfo-1.2.2-mac-intel.pkg) · [TAR.GZ](https://github.com/rememberber/MooInfo/releases/download/v1.2.2/MooInfo-1.2.2-mac-intel.tar.gz) |
+| Windows · x64 | [EXE](https://github.com/rememberber/MooInfo/releases/download/v1.2.2/MooInfo-1.2.2-windows-x64.exe) | [MSI](https://github.com/rememberber/MooInfo/releases/download/v1.2.2/MooInfo-1.2.2-windows-x64.msi) · [Portable ZIP](https://github.com/rememberber/MooInfo/releases/download/v1.2.2/MooInfo-1.2.2-windows-x64.zip) |
+| Linux · x64 | [DEB](https://github.com/rememberber/MooInfo/releases/download/v1.2.2/MooInfo-1.2.2-linux-x64.deb) · [RPM](https://github.com/rememberber/MooInfo/releases/download/v1.2.2/MooInfo-1.2.2-linux-x64-64.rpm) | [Portable TAR.GZ](https://github.com/rememberber/MooInfo/releases/download/v1.2.2/MooInfo-1.2.2-linux-x64.tar.gz) |
 
 - **macOS:** open the DMG and drag `MooInfo.app` into Applications. Launch the installed application, not the copy mounted in the DMG. If macOS shows a security prompt, follow its normal security controls and proceed only if you trust the official download.
 - **Windows:** run the EXE or MSI; alternatively extract the complete portable ZIP to a user-writable folder and launch the bundled MooInfo executable.
@@ -83,6 +83,7 @@ If you are on **1.1.6 or earlier**, install a current official package manually 
 
 ### Release highlights
 
+- **1.2.2:** FlatLaf core, extras and IntelliJ themes updated to 3.8.1, including upstream CJK font, toolbar, repaint and native-library fixes; the existing UI and updater defaults are unchanged.
 - **1.2.1:** FlatLaf macOS Dark and both update preferences are enabled as defaults for new profiles; existing choices and explicit restart confirmation are preserved.
 - **1.2.0:** Dashboard, grouped sidebar, local diagnostic reports, privacy defaults, live sampling improvements, compact layouts, light/dark themes and bilingual UI.
 - **1.1.7:** independently signed restart updates with backup, readiness verification, rollback and bounded cleanup.
