@@ -115,7 +115,9 @@ def load_existing_links(path: Path | None) -> dict[str, str]:
 
 def main(argv: Iterable[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--assets-dir", required=True, type=Path)
+    source = parser.add_mutually_exclusive_group(required=True)
+    source.add_argument("--assets-dir", type=Path)
+    source.add_argument("--release-evidence", type=Path)
     parser.add_argument("--tag", required=True)
     parser.add_argument("--repo", default=DEFAULT_REPO)
     parser.add_argument("--output", required=True, type=Path)
@@ -123,7 +125,25 @@ def main(argv: Iterable[str] | None = None) -> int:
     args = parser.parse_args(list(argv) if argv is not None else None)
 
     existing_links = load_existing_links(args.output) if args.merge_existing else {}
-    links = build_links(args.assets_dir.resolve(), args.tag, args.repo, existing_links)
+    if args.release_evidence:
+        report = json.loads(args.release_evidence.read_text(encoding="utf-8"))
+        if (report.get("repository") != args.repo or report.get("product") != "MooInfo Classic"
+                or report.get("tag") != normalize_tag(args.tag)
+                or report.get("version") != version_from_tag(args.tag)
+                or report.get("release_verification") != {
+                    "candidate_sha256_sha512": True, "ota_manifest_identity": True,
+                    "ota_ed25519_pinned_key": True, "github_asset_sha256_size": True}):
+            raise ValueError("Unverified or wrong release evidence")
+        version = report["version"]
+        names = {item["name"] for item in report["release_assets"]}
+        links = dict(existing_links)
+        for platform, labels in PLATFORM_RULES.items():
+            installer = f"{APP_NAME}-{version}-{labels[0]}{INSTALLER_SUFFIXES[platform][0]}"
+            if installer not in names:
+                raise ValueError(f"Verified installer missing: {installer}")
+            links[platform] = release_asset_url(args.repo, args.tag, installer)
+    else:
+        links = build_links(args.assets_dir.resolve(), args.tag, args.repo, existing_links)
     if not links:
         raise SystemExit("No release assets matched the expected CI naming convention")
 

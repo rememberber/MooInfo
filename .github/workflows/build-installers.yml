@@ -24,6 +24,7 @@ on:
       - 'v*'
 
 permissions:
+  actions: read
   contents: write
   pull-requests: write
 
@@ -88,6 +89,11 @@ jobs:
     name: macOS Apple Silicon
     runs-on: macos-15
 
+    outputs:
+      artifact_id: ${{ steps.upload.outputs.artifact-id }}
+      artifact_digest: ${{ steps.upload.outputs.artifact-digest }}
+      evidence_sha256: ${{ steps.evidence.outputs.evidence_sha256 }}
+
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -132,7 +138,14 @@ jobs:
           --output-dir dist/mac-apple-silicon
           --platform mac-apple-silicon
 
+      - name: Seal exact verified candidate evidence
+        id: evidence
+        run: >-
+          python -u scripts/release_evidence.py candidate
+          dist/mac-apple-silicon "v${{ needs.validate-release.outputs.version }}" mac-apple-silicon
+
       - name: Upload artifacts
+        id: upload
         uses: actions/upload-artifact@v4
         with:
           name: mac-apple-silicon
@@ -148,6 +161,11 @@ jobs:
     if: github.event_name != 'workflow_dispatch' || inputs.target == 'all' || inputs.target == 'windows-x64'
     name: Windows x64
     runs-on: windows-latest
+
+    outputs:
+      artifact_id: ${{ steps.upload.outputs.artifact-id }}
+      artifact_digest: ${{ steps.upload.outputs.artifact-digest }}
+      evidence_sha256: ${{ steps.evidence.outputs.evidence_sha256 }}
 
     steps:
       - name: Checkout
@@ -194,7 +212,14 @@ jobs:
           --output-dir dist/windows-x64
           --platform windows-x64
 
+      - name: Seal exact verified candidate evidence
+        id: evidence
+        run: >-
+          python -u scripts/release_evidence.py candidate
+          dist/windows-x64 "v${{ needs.validate-release.outputs.version }}" windows-x64
+
       - name: Upload artifacts
+        id: upload
         uses: actions/upload-artifact@v4
         with:
           name: windows-x64
@@ -210,6 +235,11 @@ jobs:
     if: github.event_name != 'workflow_dispatch' || inputs.target == 'all' || inputs.target == 'linux-x64'
     name: Linux x64
     runs-on: ubuntu-latest
+
+    outputs:
+      artifact_id: ${{ steps.upload.outputs.artifact-id }}
+      artifact_digest: ${{ steps.upload.outputs.artifact-digest }}
+      evidence_sha256: ${{ steps.evidence.outputs.evidence_sha256 }}
 
     steps:
       - name: Checkout
@@ -255,7 +285,14 @@ jobs:
           --output-dir dist/linux-x64
           --platform linux-x64
 
+      - name: Seal exact verified candidate evidence
+        id: evidence
+        run: >-
+          python -u scripts/release_evidence.py candidate
+          dist/linux-x64 "v${{ needs.validate-release.outputs.version }}" linux-x64
+
       - name: Upload artifacts
+        id: upload
         uses: actions/upload-artifact@v4
         with:
           name: linux-x64
@@ -271,6 +308,11 @@ jobs:
     if: github.event_name != 'workflow_dispatch' || inputs.target == 'all' || inputs.target == 'mac-intel'
     name: macOS Intel
     runs-on: macos-26-intel
+
+    outputs:
+      artifact_id: ${{ steps.upload.outputs.artifact-id }}
+      artifact_digest: ${{ steps.upload.outputs.artifact-digest }}
+      evidence_sha256: ${{ steps.evidence.outputs.evidence_sha256 }}
 
     steps:
       - name: Checkout
@@ -316,7 +358,14 @@ jobs:
           --output-dir dist/mac-intel
           --platform mac-intel
 
+      - name: Seal exact verified candidate evidence
+        id: evidence
+        run: >-
+          python -u scripts/release_evidence.py candidate
+          dist/mac-intel "v${{ needs.validate-release.outputs.version }}" mac-intel
+
       - name: Upload artifacts
+        id: upload
         uses: actions/upload-artifact@v4
         with:
           name: mac-intel
@@ -337,6 +386,8 @@ jobs:
       - package-windows-x64
       - package-linux-x64
     runs-on: ubuntu-latest
+    outputs:
+      evidence_sha256: ${{ steps.publish.outputs.evidence_sha256 }}
 
     steps:
       - name: Checkout release tag
@@ -354,26 +405,24 @@ jobs:
           --tag "${{ github.ref_name }}"
           --body-output release-notes/java.md
 
-      - name: Download packaged artifacts
+      - name: Download exact same-run packaged artifacts
         uses: actions/download-artifact@v4
         with:
           path: release-assets
-          merge-multiple: true
+          merge-multiple: false
 
-      - name: Prepare release upload files
+      - name: Verify exact candidate identity and payload
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          CANDIDATE_BINDINGS: >-
+            {"mac-apple-silicon":["${{ needs.package-mac-apple-silicon.outputs.artifact_id }}","sha256:${{ needs.package-mac-apple-silicon.outputs.artifact_digest }}","${{ needs.package-mac-apple-silicon.outputs.evidence_sha256 }}"],
+             "mac-intel":["${{ needs.package-mac-intel.outputs.artifact_id }}","sha256:${{ needs.package-mac-intel.outputs.artifact_digest }}","${{ needs.package-mac-intel.outputs.evidence_sha256 }}"],
+             "windows-x64":["${{ needs.package-windows-x64.outputs.artifact_id }}","sha256:${{ needs.package-windows-x64.outputs.artifact_digest }}","${{ needs.package-windows-x64.outputs.evidence_sha256 }}"],
+             "linux-x64":["${{ needs.package-linux-x64.outputs.artifact_id }}","sha256:${{ needs.package-linux-x64.outputs.artifact_digest }}","${{ needs.package-linux-x64.outputs.evidence_sha256 }}"]}
         run: |
-          mkdir -p release-upload
-          while IFS= read -r -d '' file; do
-            rel="${file#release-assets/}"
-            dest="release-upload/${rel}"
-            mkdir -p "$(dirname "$dest")"
-            cp "$file" "$dest"
-          done < <(find release-assets -type f ! -name '*.jar' -print0)
-          find release-upload -type f -print
-          if [ -z "$(find release-upload -type f -print -quit)" ]; then
-            echo "No release assets found after excluding .jar files" >&2
-            exit 1
-          fi
+          set -euo pipefail
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/artifacts?per_page=100" > run-artifacts.json
+          python -u scripts/release_evidence.py assemble release-assets release-upload "$GITHUB_REF_NAME" run-artifacts.json "$CANDIDATE_BINDINGS" candidate-report.json
 
       - name: Sign exact four-platform OTA manifest
         env:
@@ -382,6 +431,7 @@ jobs:
         run: node scripts/sign_restart_update.mjs release-upload "$GITHUB_REF_NAME" "$(git rev-parse HEAD)"
 
       - name: Publish only a complete, verified release
+        id: publish
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           RELEASE_TITLE: ${{ needs.validate-release.outputs.title }}
@@ -401,24 +451,18 @@ jobs:
           mapfile -d '' files < <(find release-upload -type f -print0)
           gh release upload "$tag" "${files[@]}"
           gh release view "$tag" --json assets > draft-assets.json
-          python - <<'PYVERIFY'
-          import hashlib, json
-          from pathlib import Path
-          paths = sorted(p for p in Path("release-upload").rglob("*") if p.is_file())
-          local = {p.name: p for p in paths}
-          assert len(local) == len(paths), "Duplicate release asset name"
-          published = json.loads(Path("draft-assets.json").read_text())["assets"]
-          assert len(published) == len(local), "Incomplete draft release"
-          assert {a["name"] for a in published} == set(local), "Unexpected release assets"
-          for asset in published:
-              path = local[asset["name"]]
-              assert asset["size"] == path.stat().st_size, f"Size mismatch: {path.name}"
-              with path.open("rb") as file:
-                  digest = hashlib.file_digest(file, "sha256").hexdigest()
-              assert asset.get("digest") == "sha256:" + digest, f"Digest mismatch: {path.name}"
-          print(f"Verified {len(local)} draft assets by name, size and SHA-256")
-          PYVERIFY
+          python -u scripts/release_evidence.py verify-published release-upload candidate-report.json draft-assets.json release-evidence.json
           gh release edit "$tag" --draft=false --latest
+          echo "evidence_sha256=$(sha256sum release-evidence.json | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
+          echo "Verified release evidence is available as release-evidence.json (download only metadata)." >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload compact release evidence
+        uses: actions/upload-artifact@v4
+        with:
+          name: release-evidence
+          path: release-evidence.json
+          if-no-files-found: error
+          retention-days: 30
 
   publish-download-links:
     name: Update download_links.json on master
@@ -448,16 +492,21 @@ jobs:
           path: link-branch
           fetch-depth: 1
 
-      - name: Download packaged artifacts
+      - name: Download compact verified evidence only
         uses: actions/download-artifact@v4
         with:
-          path: release-assets
-          merge-multiple: true
+          name: release-evidence
+          path: release-evidence
 
       - name: Generate download_links.json
+        env:
+          EVIDENCE_SHA256: ${{ needs.release.outputs.evidence_sha256 }}
         run: |
+          set -euo pipefail
+          test -n "$EVIDENCE_SHA256"
+          echo "$EVIDENCE_SHA256  release-evidence/release-evidence.json" | sha256sum -c -
           python -u scripts/generate_download_links.py \
-            --assets-dir release-assets \
+            --release-evidence release-evidence/release-evidence.json \
             --tag "${{ steps.release.outputs.tag }}" \
             --output link-branch/download_links.json \
             --merge-existing
