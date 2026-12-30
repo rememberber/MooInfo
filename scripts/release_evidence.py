@@ -6,7 +6,6 @@ import json
 import os
 from pathlib import Path
 import re
-import shutil
 import subprocess
 
 PLATFORMS = {"mac-apple-silicon": ".dmg", "mac-intel": ".dmg",
@@ -112,8 +111,10 @@ def assemble(directory, output, tag, api_metadata, expected_json, report_path):
             require(name not in all_names, "Duplicate asset across platforms")
             all_names.add(name)
             if not name.endswith(".jar"):
-                shutil.copyfile(native_dir / name, output / name)
-                require(hash_file(output / name) == record, "Copied candidate bytes changed")
+                # Both directories are inside the same CI workspace. Rename the
+                # already-verified payload, rather than duplicating ~800 MB of
+                # reads/writes. The final signed publication rehashes every file.
+                os.replace(native_dir / name, output / name)
         candidates.append({"platform": platform, "artifact_id": aid, "artifact_digest": digest,
                            "evidence_sha256": evidence_sha, "verification": sealed["verification"], "assets": actual})
     write(report_path, dict(source, candidates=candidates))

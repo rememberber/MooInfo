@@ -6,6 +6,10 @@ from __future__ import annotations
 import argparse
 import json
 import http.client
+import hashlib
+import os
+import re
+import urllib.parse
 import shutil
 import sys
 import tarfile
@@ -334,11 +338,126 @@ def ensure_jmods(install_home: Path, spec: TargetSpec, jmods_url: str, archive_p
         raise RuntimeError(f"Prepared JDK is missing jmods: {install_home / 'jmods'}")
 
 
+def java_release_fields(home: Path) -> dict[str, str]:
+    """Read the exact Temurin identity from the setup-java JDK release file."""
+    fields = dict(re.findall(r'^([A-Z_]+)="([^"\n]*)"$', (home / "release").read_text(encoding="utf-8"), re.M))
+    return fields
+
+
+def ci_temurin_release(home: Path, version: str) -> str:
+    fields = java_release_fields(home)
+    name = fields.get("IMPLEMENTOR_VERSION", "")
+    if (fields.get("IMPLEMENTOR") != "Eclipse Adoptium"
+            or not re.fullmatch(r"Temurin-" + re.escape(version) + r"(?:\.[0-9]+)*\+[0-9]+", name)
+            or fields.get("JAVA_RUNTIME_VERSION", "").removesuffix("-LTS") != name.removeprefix("Temurin-")):
+        raise ValueError("setup-java did not provide the expected exact Temurin JDK release")
+    return "jdk-" + name.removeprefix("Temurin-")
+
+
+def verify_setup_java_platform(home: Path, spec: TargetSpec) -> None:
+    fields = java_release_fields(home)
+    os_names = {"mac": {"darwin"}, "windows": {"windows", "windows_nt"}, "linux": {"linux"}}[spec.platform_dir]
+    arches = {"x64": {"amd64", "x86_64", "x64"}, "arm64": {"aarch64", "arm64"}}[spec.arch_dir]
+    if (fields.get("OS_NAME", "").lower() not in os_names or fields.get("OS_ARCH", "").lower() not in arches
+            or not has_java_binary(home)):
+        raise ValueError("setup-java JDK platform/architecture does not match the packaging target")
+
+
+def exact_jmods_metadata(release: str, spec: TargetSpec) -> dict:
+    params = urllib.parse.urlencode({"architecture": spec.adoptium_arch, "image_type": "jmods",
+                                    "os": spec.adoptium_os, "jvm_impl": "hotspot",
+                                    "heap_size": "normal", "project": "jdk"})
+    url = ("https://api.adoptium.net/v3/assets/release_name/eclipse/"
+           + urllib.parse.quote(release, safe="") + "?" + params)
+    request = urllib.request.Request(url, headers={"User-Agent": "MooInfo-JDK-Prep/1.2",
+                                                   "Accept": "application/json"})
+    for attempt in range(3):
+        try:
+            with urllib.request.urlopen(request, timeout=30) as response:
+                result = json.load(response)
+            break
+        except (OSError, http.client.HTTPException):
+            if attempt == 2:
+                raise
+            time.sleep(2 ** attempt)
+    if result.get("release_name") != release:
+        raise ValueError("Adoptium returned a different JDK release")
+    matches = [b for b in result["binaries"] if all(b.get(k) == v for k, v in
+        {"architecture": spec.adoptium_arch, "image_type": "jmods", "os": spec.adoptium_os,
+         "jvm_impl": "hotspot", "heap_size": "normal", "project": "jdk"}.items())]
+    if len(matches) != 1:
+        raise ValueError("Expected one official matching JMOD archive")
+    metadata = matches[0]["package"]
+    if (not re.fullmatch(r"[0-9a-f]{64}", metadata.get("checksum", ""))
+            or not isinstance(metadata.get("size"), int) or metadata["size"] <= 0
+            or not metadata.get("name", "").endswith("." + spec.archive_suffix)
+            or not metadata.get("link", "").startswith("https://github.com/adoptium/")):
+        raise ValueError("Invalid official JMOD metadata")
+    return metadata
+
+
+def archive_matches(path: Path, metadata: dict) -> bool:
+    if not path.is_file() or path.is_symlink() or path.stat().st_size != metadata["size"]:
+        return False
+    digest = hashlib.sha256()
+    with path.open("rb") as file:
+        while chunk := file.read(1024 * 1024):
+            digest.update(chunk)
+    return digest.hexdigest() == metadata["checksum"]
+
+
+def cached_exact_jmods(project_root: Path, release: str, spec: TargetSpec) -> tuple[Path, dict]:
+    """Re-verify restored cache bytes against the official same-release JMOD checksum."""
+    metadata = exact_jmods_metadata(release, spec)
+    archive = project_root / "downloads" / "jmods" / f"{release}-{spec.key}.{spec.archive_suffix}"
+    if not archive_matches(archive, metadata):
+        archive.unlink(missing_ok=True)
+        download_file(metadata["link"], archive)
+        if not archive_matches(archive, metadata):
+            archive.unlink(missing_ok=True)
+            raise ValueError("Downloaded exact JMOD archive failed official SHA-256/size")
+    else:
+        log(f"    verified exact JMOD cache: {archive.name}")
+    return archive, metadata
+
+
+def prepare_setup_java(project_root: Path, version: str, spec: TargetSpec, home: Path,
+                       cache_only: bool = False) -> Path:
+    release = ci_temurin_release(home, version)
+    if not cache_only:
+        verify_setup_java_platform(home, spec)
+    archive, metadata = cached_exact_jmods(project_root, release, spec)
+    if cache_only:
+        return archive
+    install_home = project_root / "jdks" / spec.platform_dir / spec.arch_dir / "home"
+    install_from_existing_java_home(install_home, home)
+    # Install the exact independently hashed JMOD archive even if setup-java
+    # happens to supply jmods. Never mix a newer patch with an older runtime.
+    with tempfile.TemporaryDirectory(prefix=f"mooinfo-{spec.key}-jmods-") as tmp_dir:
+        root = Path(tmp_dir)
+        if spec.archive_type == "zip":
+            safe_extract_zip(archive, root)
+        else:
+            safe_extract_tar(archive, root)
+        install_jmods(install_home, locate_jmods_dir(root))
+    verify_setup_java_platform(install_home, spec)
+    if ci_temurin_release(install_home, version) != release or not has_jmods(install_home):
+        raise ValueError("Prepared setup-java JDK/JMOD identity mismatch")
+    write_metadata(install_home, spec, version, f"setup-java:{release}")
+    meta_path = install_home / ".mooinfo-jdk.json"
+    provenance = json.loads(meta_path.read_text(encoding="utf-8"))
+    provenance.update({"exactRelease": release, "jmodsSource": metadata["link"],
+                       "jmodsSha256": metadata["checksum"]})
+    meta_path.write_text(json.dumps(provenance, indent=2) + "\n", encoding="utf-8")
+    log(f"    verified setup-java native JDK + exact JMODs: {release}")
+    return install_home
+
+
 def main(argv: Iterable[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument(
         "--targets",
-        required=True,
+        required=False,
         help="Comma-separated targets to prepare. Supported: mac-x64, mac-arm64, windows-x64, linux-x64, all",
     )
     parser.add_argument("--version", default="25", help="Temurin feature version to download. Default: 25")
@@ -353,10 +472,28 @@ def main(argv: Iterable[str] | None = None) -> int:
         type=Path,
         help="Reuse an existing Java home instead of downloading a JDK archive.",
     )
+    parser.add_argument("--ci-release", action="store_true", help="Output the exact setup-java Temurin release for CI cache keys.")
+    parser.add_argument("--ci-setup-java", action="store_true", help="Reuse the verified exact native setup-java home and matching official JMOD archive.")
+    parser.add_argument("--ci-cache-jmods-only", action="store_true", help="Warm exact JMOD archive cache without building or copying a JDK.")
     parser.add_argument("--force", action="store_true", help="Delete cached archive and installed JDK before preparing.")
     parser.add_argument("--resolve-only", action="store_true", help="Print the resolved plan without downloading anything.")
     args = parser.parse_args(list(argv) if argv is not None else None)
 
+    if args.ci_release or args.ci_setup_java or args.ci_cache_jmods_only:
+        if sum((args.ci_release, args.ci_setup_java, args.ci_cache_jmods_only)) != 1 or args.force or args.resolve_only or args.java_home:
+            parser.error("Choose a single CI mode without local override options")
+        home = Path(os.environ["JAVA_HOME"]).resolve()
+        if args.ci_release:
+            print(ci_temurin_release(home, args.version))
+            return 0
+        if not args.targets:
+            parser.error("--targets required for JMOD preparation")
+        for spec in parse_targets(args.targets):
+            prepare_setup_java(args.project_root.resolve(), args.version, spec, home, args.ci_cache_jmods_only)
+        return 0
+
+    if not args.targets:
+        parser.error("--targets required")
     try:
         targets = parse_targets(args.targets)
     except ValueError as exc:

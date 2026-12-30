@@ -1,0 +1,46 @@
+name: Warm packaging JMOD cache
+
+# Tag-created caches are scoped to their tag. Populate exact public archives
+# on the default branch so future tags can restore them across runner OSes.
+# This workflow never builds, signs or publishes MooInfo.
+on:
+  push:
+    branches: [master]
+    paths:
+      - scripts/prepare_jdks.py
+      - .github/workflows/warm-packaging-jmods.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  warm:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        target: [mac-arm64, mac-x64, windows-x64, linux-x64]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '25'
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Resolve exact Temurin release
+        id: jdk
+        run: echo "release=$(python scripts/prepare_jdks.py --ci-release)" >> "$GITHUB_OUTPUT"
+      - name: Cache exact official JMOD archive only
+        uses: actions/cache@v4
+        with:
+          path: downloads/jmods
+          enableCrossOsArchive: true
+          key: mooinfo-jmods-v2-${{ matrix.target }}-${{ steps.jdk.outputs.release }}
+      - name: Verify/warm exact vendor archive
+        run: python -u scripts/prepare_jdks.py --ci-cache-jmods-only --targets "${{ matrix.target }}"

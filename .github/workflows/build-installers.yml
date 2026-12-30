@@ -110,16 +110,20 @@ jobs:
           java-version: '25'
           cache: maven
 
-      - name: Cache repository-local JDKs
+      - name: Resolve exact native setup-java release
+        id: jdk
+        shell: bash
+        run: echo "release=$(python scripts/prepare_jdks.py --ci-release)" >> "$GITHUB_OUTPUT"
+
+      - name: Cache exact official JMOD archive only
         uses: actions/cache@v4
         with:
-          path: |
-            jdks
-            downloads/jdks
-          key: ${{ runner.os }}-${{ runner.arch }}-jdks-v1-${{ hashFiles('scripts/prepare_jdks.py') }}
+          path: downloads/jmods
+          enableCrossOsArchive: true
+          key: mooinfo-jmods-v2-mac-arm64-${{ steps.jdk.outputs.release }}
 
-      - name: Prepare packaging JDK
-        run: python -u scripts/prepare_jdks.py --targets mac-arm64
+      - name: Reuse setup-java and verify matching official JMOD archive
+        run: python -u scripts/prepare_jdks.py --ci-setup-java --targets mac-arm64
 
       - name: Build installer
         run: mvn --batch-mode --no-transfer-progress clean package -Pmac-apple-silicon -Dmaven.test.skip=true
@@ -183,16 +187,20 @@ jobs:
           java-version: '25'
           cache: maven
 
-      - name: Cache repository-local JDKs
+      - name: Resolve exact native setup-java release
+        id: jdk
+        shell: bash
+        run: echo "release=$(python scripts/prepare_jdks.py --ci-release)" >> "$GITHUB_OUTPUT"
+
+      - name: Cache exact official JMOD archive only
         uses: actions/cache@v4
         with:
-          path: |
-            jdks
-            downloads/jdks
-          key: ${{ runner.os }}-${{ runner.arch }}-jdks-v1-${{ hashFiles('scripts/prepare_jdks.py') }}
+          path: downloads/jmods
+          enableCrossOsArchive: true
+          key: mooinfo-jmods-v2-windows-x64-${{ steps.jdk.outputs.release }}
 
-      - name: Prepare packaging JDK
-        run: python -u scripts/prepare_jdks.py --targets windows-x64
+      - name: Reuse setup-java and verify matching official JMOD archive
+        run: python -u scripts/prepare_jdks.py --ci-setup-java --targets windows-x64
 
       - name: Build installer
         shell: cmd
@@ -257,16 +265,20 @@ jobs:
           java-version: '25'
           cache: maven
 
-      - name: Cache repository-local JDKs
+      - name: Resolve exact native setup-java release
+        id: jdk
+        shell: bash
+        run: echo "release=$(python scripts/prepare_jdks.py --ci-release)" >> "$GITHUB_OUTPUT"
+
+      - name: Cache exact official JMOD archive only
         uses: actions/cache@v4
         with:
-          path: |
-            jdks
-            downloads/jdks
-          key: ${{ runner.os }}-${{ runner.arch }}-jdks-v1-${{ hashFiles('scripts/prepare_jdks.py') }}
+          path: downloads/jmods
+          enableCrossOsArchive: true
+          key: mooinfo-jmods-v2-linux-x64-${{ steps.jdk.outputs.release }}
 
-      - name: Prepare packaging JDK
-        run: python -u scripts/prepare_jdks.py --targets linux-x64
+      - name: Reuse setup-java and verify matching official JMOD archive
+        run: python -u scripts/prepare_jdks.py --ci-setup-java --targets linux-x64
 
       - name: Build installer
         run: mvn --batch-mode --no-transfer-progress clean package -Plinux-x64 -Dmaven.test.skip=true
@@ -330,16 +342,20 @@ jobs:
           java-version: '25'
           cache: maven
 
-      - name: Cache repository-local JDKs
+      - name: Resolve exact native setup-java release
+        id: jdk
+        shell: bash
+        run: echo "release=$(python scripts/prepare_jdks.py --ci-release)" >> "$GITHUB_OUTPUT"
+
+      - name: Cache exact official JMOD archive only
         uses: actions/cache@v4
         with:
-          path: |
-            jdks
-            downloads/jdks
-          key: ${{ runner.os }}-${{ runner.arch }}-jdks-v1-${{ hashFiles('scripts/prepare_jdks.py') }}
+          path: downloads/jmods
+          enableCrossOsArchive: true
+          key: mooinfo-jmods-v2-mac-x64-${{ steps.jdk.outputs.release }}
 
-      - name: Prepare packaging JDK
-        run: python -u scripts/prepare_jdks.py --targets mac-x64
+      - name: Reuse setup-java and verify matching official JMOD archive
+        run: python -u scripts/prepare_jdks.py --ci-setup-java --targets mac-x64
 
       - name: Build installer
         run: mvn --batch-mode --no-transfer-progress clean package -Pmac-intel -Dmaven.test.skip=true

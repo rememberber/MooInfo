@@ -7,7 +7,23 @@ on:
 permissions:
   contents: read
 jobs:
+  changes:
+    name: Classify source changes
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      docs_only: ${{ steps.diff.outputs.docs_only }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - name: Classify exact diff (unknown or manual means full CI)
+        id: diff
+        run: python3 scripts/classify_ci_changes.py
   test:
+    needs: changes
+    if: needs.changes.outputs.docs_only != 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -25,6 +41,8 @@ jobs:
       - run: mvn --batch-mode --no-transfer-progress -Djava.awt.headless=true test
       - run: python -m unittest discover -s scripts -t .
   native-ui:
+    needs: changes
+    if: needs.changes.outputs.docs_only != 'true'
     name: Native Swing UI (${{ matrix.os }})
     runs-on: ${{ matrix.os }}
     timeout-minutes: 15
