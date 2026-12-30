@@ -25,8 +25,7 @@ on:
 
 permissions:
   actions: read
-  contents: write
-  pull-requests: write
+  contents: read
 
 jobs:
   validate-release:
@@ -392,9 +391,60 @@ jobs:
           # Native installers and restart archives are already compressed.
           compression-level: 0
 
+  verify-manual-candidates:
+    name: Verify exact unsigned non-release candidates
+    if: github.event_name == 'workflow_dispatch' && inputs.target == 'all'
+    needs:
+      - validate-release
+      - package-mac-apple-silicon
+      - package-mac-intel
+      - package-windows-x64
+      - package-linux-x64
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: Download exact same-run packaged artifacts
+        uses: actions/download-artifact@v4
+        with:
+          path: release-assets
+          merge-multiple: false
+
+      - name: Verify exact candidate identity and payload
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          CANDIDATE_BINDINGS: >-
+            {"mac-apple-silicon":["${{ needs.package-mac-apple-silicon.outputs.artifact_id }}","sha256:${{ needs.package-mac-apple-silicon.outputs.artifact_digest }}","${{ needs.package-mac-apple-silicon.outputs.evidence_sha256 }}"],
+             "mac-intel":["${{ needs.package-mac-intel.outputs.artifact_id }}","sha256:${{ needs.package-mac-intel.outputs.artifact_digest }}","${{ needs.package-mac-intel.outputs.evidence_sha256 }}"],
+             "windows-x64":["${{ needs.package-windows-x64.outputs.artifact_id }}","sha256:${{ needs.package-windows-x64.outputs.artifact_digest }}","${{ needs.package-windows-x64.outputs.evidence_sha256 }}"],
+             "linux-x64":["${{ needs.package-linux-x64.outputs.artifact_id }}","sha256:${{ needs.package-linux-x64.outputs.artifact_digest }}","${{ needs.package-linux-x64.outputs.evidence_sha256 }}"]}
+        run: |
+          set -euo pipefail
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/artifacts?per_page=100" > run-artifacts.json
+          python -u scripts/release_evidence.py assemble release-assets release-upload "v${{ needs.validate-release.outputs.version }}" run-artifacts.json "$CANDIDATE_BINDINGS" candidate-report.json
+
+      - name: Upload compact unsigned candidate report
+        uses: actions/upload-artifact@v4
+        with:
+          name: unsigned-candidate-evidence
+          path: candidate-report.json
+          if-no-files-found: error
+          retention-days: 14
+
   release:
     name: Publish GitHub Release
     if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
+    permissions:
+      actions: read
+      contents: write
     needs:
       - validate-release
       - package-mac-apple-silicon
@@ -481,6 +531,10 @@ jobs:
           retention-days: 30
 
   publish-download-links:
+    permissions:
+      actions: read
+      contents: write
+      pull-requests: write
     name: Update download_links.json on master
     if: ${{ always() && !cancelled() && github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v') && needs.release.result == 'success' }}
     needs:

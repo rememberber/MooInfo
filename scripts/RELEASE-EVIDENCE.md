@@ -60,3 +60,11 @@ download as well. These are measured previous-run durations, not claims about
 unmeasured new hosted runtimes; actual future runs will quantify improvement.
 The native package creation, compression, signing, updater extraction and
 release upload itself remain mandatory.
+
+Manual all-platform builds on independent CI branches verify the same exact
+run artifact identities and candidate payload hashes through an unsigned
+preflight job. Its compact `unsigned-candidate-evidence` artifact contains
+only the verified native candidate report. It deliberately does not claim that
+an OTA manifest was signed, a public asset verified, or that a release exists.
+Only a real tag push can invoke the existing signing/publication jobs. Those
+jobs alone have the required write permissions.

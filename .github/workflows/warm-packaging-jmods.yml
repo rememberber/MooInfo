@@ -5,7 +5,8 @@ name: Warm packaging JMOD cache
 # This workflow never builds, signs or publishes MooInfo.
 on:
   push:
-    branches: [master]
+    # The named independent branch also exercises this new workflow before merge.
+    branches: [master, codex/ci-release-evidence]
     paths:
       - scripts/prepare_jdks.py
       - .github/workflows/warm-packaging-jmods.yml
